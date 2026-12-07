@@ -3,11 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#090407" />
+    <meta name="theme-color" content="#1a0d10" />
     <title>我們的記憶 · 100天紀念 | 光達 ❤ 美蘭</title>
     <meta
       name="description"
-      content="Kỷ niệm 100 ngày yêu nhau của Quang Đạt ❤ Mỹ Lan (2026.09.09 — 2026.12.18) — Phim ngắn 3D WebGL & Khung ảnh kỹ thuật số."
+      content="Kỷ niệm 100 ngày yêu nhau của Quang Đạt ❤ Mỹ Lan (2026.09.09 — 2026.12.18) — MV kỷ niệm lãng mạn & Khung ảnh kỹ thuật số."
     />
 
     <link rel="preload" as="image" href="assets/thumb/p16.webp" type="image/webp" fetchpriority="high" />
@@ -26,14 +26,12 @@
         rel="stylesheet"
       />
     </noscript>
-    <script type="module" crossorigin src="./assets/index-BgTRxDE6.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DKhAwiz4.css">
+    <script type="module" crossorigin src="./assets/index-B1VsgQpB.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DTQnPIef.css">
   </head>
   <body>
-    <!-- WebGL Three.js Fullscreen Cinema & Digital Frame Canvas -->
     <canvas id="webgl-canvas" aria-hidden="true"></canvas>
 
-    <!-- Hidden inline-safe Video element feeding Three.js VideoTexture cleanly on iOS & Android -->
     <video
       id="movie-video-src"
       class="gl-video-source"
@@ -48,7 +46,6 @@
       aria-hidden="true"
     ></video>
 
-    <!-- Primary BGM Audio Element (Crossfade & 40-150Hz WebAudio Analyser) -->
     <audio id="bgm-audio" playsinline preload="metadata">
       <source src="audio/bgm.m4a" type="audio/mp4" />
       <source src="audio/bgm.mp3" type="audio/mpeg" />
@@ -91,75 +88,128 @@
         </div>
       </section>
 
-      <!-- CINEMA OVERLAYS (Minimal, No Pills, Only Momentary Chapter Title + Firefly Date + Climax Bottom Text) -->
+      <!-- CINEMA OVERLAYS WITH STRICT SAFE ZONES (Top 12-22% Title, Center 25-85% Photos, Safe Bottom Captions) -->
       <section id="cinema-ui-layer" class="cinema-ui-layer" hidden>
-        <!-- Scene 1 Firefly Stroke Handwriting "2026.09.09" -->
-        <svg id="firefly-date-svg" class="firefly-date-svg" viewBox="0 0 360 90" aria-hidden="true" hidden>
-          <text
-            id="firefly-date-text"
-            x="180"
-            y="50"
-            text-anchor="middle"
-            dominant-baseline="central"
-            fill="none"
-            stroke="#ffe4a8"
-            stroke-width="1.6"
-            stroke-dasharray="520"
-            stroke-dashoffset="520"
-            font-family="'Cormorant Garamond', Georgia, serif"
-            font-style="italic"
-            font-weight="600"
-            font-size="44"
-            letter-spacing="4"
-          >2026.09.09</text>
-        </svg>
-
-        <!-- Center Chapter Title Card (Shows 1.5s on enter, then dissolves softly) -->
+        <!-- Top Safe Zone Chapter Title (Strictly 12%-22% height, NEVER touches center photos) -->
         <div id="chapter-title-overlay" class="chapter-title-overlay" hidden>
           <h2 id="chapter-overlay-zh" class="chapter-overlay-zh"></h2>
           <p id="chapter-overlay-vi" class="chapter-overlay-vi"></p>
         </div>
 
-        <!-- Climax 100 Days Bottom Title (Strictly positioned BELOW hero & "100", zero face overlap) -->
+        <!-- Scene 1 Handwritten Stroke "2026.09.09" Strictly BELOW p01 -->
+        <div id="firefly-date-wrap" class="firefly-date-svg" hidden>
+          <svg width="280" height="60" viewBox="0 0 360 76" aria-hidden="true" style="width:100%;height:100%;display:block;">
+            <text
+              id="firefly-date-text"
+              x="180"
+              y="40"
+              text-anchor="middle"
+              dominant-baseline="central"
+              fill="#ffe2b8"
+              fill-opacity="0"
+              stroke="#ffe2b8"
+              stroke-width="1.4"
+              stroke-dasharray="480"
+              stroke-dashoffset="480"
+              font-family="'Cormorant Garamond', Georgia, serif"
+              font-style="italic"
+              font-weight="600"
+              font-size="40"
+              letter-spacing="4"
+            >2026.09.09</text>
+          </svg>
+        </div>
+
+        <!-- Scene 6 Clear Large Bilingual Bottom Caption Overlay (Zero tiny faded text!) -->
+        <div id="scene6-caption-overlay" class="scene6-caption-overlay" hidden>
+          <p id="scene6-cap-zh" class="scene6-cap-zh"></p>
+          <p id="scene6-cap-vi" class="scene6-cap-vi"></p>
+        </div>
+
+        <!-- Scene 7 Handwritten Gold-Ink Brush Calligraphy "100" + Ascending Lantern Counter -->
         <div id="climax-bottom-overlay" class="climax-bottom-overlay" hidden>
-          <div class="climax-fast-count" id="climax-fast-count">100</div>
+          <div id="climax-ink-100-svg" class="climax-ink-100-svg" hidden>
+            <svg width="210" height="84" viewBox="0 0 320 128" aria-label="100" style="width:100%;height:100%;display:block;">
+              <!-- Handwritten brush numeral '1' -->
+              <path
+                class="ink-100-stroke"
+                d="M 60 44 C 70 36 80 26 86 19 C 83 48 80 78 76 110"
+                fill="none"
+                stroke="#ffe2b8"
+                stroke-width="7.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                pathLength="100"
+                stroke-dasharray="100"
+                stroke-dashoffset="100"
+              />
+              <!-- Handwritten brush first '0' -->
+              <path
+                class="ink-100-stroke"
+                d="M 152 24 C 122 28 108 62 114 90 C 120 112 148 118 168 102 C 186 86 186 44 166 28 C 158 22 149 25 144 33"
+                fill="none"
+                stroke="#ffe2b8"
+                stroke-width="6.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                pathLength="100"
+                stroke-dasharray="100"
+                stroke-dashoffset="100"
+              />
+              <!-- Handwritten brush second '0' -->
+              <path
+                class="ink-100-stroke"
+                d="M 238 22 C 208 28 198 64 206 92 C 214 114 244 116 262 98 C 278 80 276 40 254 26 C 246 21 236 25 232 33"
+                fill="none"
+                stroke="#ffe2b8"
+                stroke-width="6.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                pathLength="100"
+                stroke-dasharray="100"
+                stroke-dashoffset="100"
+              />
+            </svg>
+          </div>
+          <div class="climax-fast-count" id="climax-fast-count">第 100 天 · Ngày 100</div>
           <h2 class="climax-happy-zh">100 天快樂</h2>
           <p class="climax-happy-vi">Kỷ niệm 100 ngày yêu nhau · 2026.09.09 — 2026.12.18</p>
         </div>
 
-        <!-- Finale Handwriting & Pulsing Heart Below Hero p16 -->
+        <!-- Scene 8 Finale Handwriting & Voice Subtitles Below Hero p16 -->
         <div id="finale-overlay" class="finale-overlay" hidden>
-          <svg class="finale-write-svg" viewBox="0 0 300 72" aria-label="我愛你">
+          <svg class="finale-write-svg" width="230" height="52" viewBox="0 0 300 68" aria-label="我愛你">
             <text
               id="finale-write-text"
               x="150"
-              y="38"
+              y="36"
               text-anchor="middle"
               dominant-baseline="central"
-              fill="#faf3ec"
+              fill="#ffe2b8"
               fill-opacity="0"
-              stroke="#ffd4de"
+              stroke="#f4b6c2"
               stroke-width="1.3"
-              stroke-dasharray="420"
-              stroke-dashoffset="420"
+              stroke-dasharray="480"
+              stroke-dashoffset="480"
               font-family="'Noto Serif TC', 'PingFang TC', Georgia, serif"
               font-weight="600"
-              font-size="46"
+              font-size="42"
               letter-spacing="10"
             >我愛你</text>
           </svg>
-          <p class="finale-sub-vi">Anh yêu em · Mãi bên nhau như ngày đầu</p>
+          <p class="finale-sub-vi" id="finale-sub-vi">Anh yêu em · Mãi bên nhau như ngày đầu</p>
+          <p class="finale-voice-sub" id="finale-voice-sub" hidden></p>
           <div id="finale-beating-heart" class="finale-beating-heart" aria-hidden="true">❤</div>
         </div>
 
-        <!-- Subtle Digital Photo Frame Bottom Hint (When in Frame Mode after Movie) -->
+        <!-- Digital Photo Frame Bottom Hint -->
         <div id="frame-status-bar" class="frame-status-bar" hidden>
           <span id="frame-status-caption">Kéo nhẹ để xoay · Chạm để xem thiệp</span>
           <span class="frame-status-sep">·</span>
           <span id="frame-cycle-timer">60s</span>
         </div>
 
-        <!-- Slim 8% Height 60%-Translucent Filmstrip (Expands ONLY on Chapter Transition / Climax; collapses to thin progress bar otherwise) -->
+        <!-- Slim Translucent 100-Day Filmstrip Dock at Bottom -->
         <aside id="filmstrip-dock" class="filmstrip-dock" aria-label="Tiến trình 100 ngày">
           <div class="filmstrip-compact-bar" id="filmstrip-compact-bar">
             <div class="compact-track">
@@ -179,11 +229,9 @@
         </aside>
       </section>
 
-      <!-- FALLBACK CSS 3D STAGE (Automatically activated if device measures < 30 FPS or ?fallback=css) -->
       <section id="css-fallback-stage" class="screen-layer css-fallback-stage" hidden></section>
     </main>
 
-    <!-- Auto-Hiding Controls (Hidden during movie; reveal for 3s when user taps screen) -->
     <div id="corner-controls" class="corner-controls" hidden>
       <button type="button" id="btn-replay-movie" class="corner-pill" aria-label="Xem lại phim">
         <span>↺ 再看一次 · Xem lại</span>
