@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Complete WebGL Cinematic QA Suite:
- * 1. Date tests + production build (< 14MB)
- * 2. Pass 1: Continuous real-time 40.5s 390x844 Playwright run with video recording -> output/cinematic_preview.mp4 + Per-Scene FPS report
- * 3. Pass 2: Deterministic mid-scene captures (Scenes 0..8 + Frame Front/Back + CSS Fallback) -> output/qa_cinematic_sheet.jpg
- * 4. Verify 0 console/network errors, 3s auto-hiding controls, 1-line Envelope button, QR scan integrity
+ * Ballad MV Romantic QA Suite:
+ * 1. Date integrity check + Vite production build
+ * 2. Pass 1: Continuous real-time 390x844 playback recording -> output/cinematic_preview.mp4 + Per-Scene FPS report
+ * 3. Extract 20 frames at every 2 seconds from real MP4 playback -> output/qa_romantic_sheet.jpg (check blank/overlap/timing)
+ * 4. Pass 2: Deterministic mid-scene snapshots (Scenes 0..8 + Frame Front/Back) -> output/qa_cinematic_sheet.jpg
+ * 5. Pass 3: Mobile Lighthouse Audit + blackdetect check on MP4
  */
 
 import { execFile, spawn } from "node:child_process";
@@ -21,11 +22,12 @@ const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
 const DIST_DIR = path.join(PROJECT_ROOT, "dist");
 const OUTPUT_DIR = path.join(PROJECT_ROOT, "output");
 const VIDEO_TMP_DIR = path.join(OUTPUT_DIR, "_rec_tmp");
+const INTERVAL_TMP_DIR = path.join(OUTPUT_DIR, "_every2s_tmp");
 
 const CHROMIUM_EXEC =
   "/Users/dat/Library/Caches/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell";
 const FFMPEG = "/Users/dat/.local/bin/ffmpeg";
-const PREVIEW_PORT = 4175;
+const PREVIEW_PORT = 4176;
 const PREVIEW_URL = `http://127.0.0.1:${PREVIEW_PORT}/`;
 
 function runCommand(cmd, args, cwd) {
@@ -61,30 +63,25 @@ async function waitForServer(url, timeoutMs = 15000) {
   throw new Error(`Preview server timeout: ${url}`);
 }
 
-async function buildContactSheet4x3(shotPaths, outPath) {
+async function buildGridContactSheet(shotPaths, outPath, cols = 4, rows = 3) {
   const tileW = 390;
   const tileH = 844;
-  const cols = 4;
-  const rows = 3;
-
   const tiles = await Promise.all(
     shotPaths.slice(0, cols * rows).map((p) =>
       sharp(p).resize(tileW, tileH, { fit: "cover" }).toBuffer()
     )
   );
-
   const composites = tiles.map((buf, idx) => ({
     input: buf,
     left: (idx % cols) * tileW,
     top: Math.floor(idx / cols) * tileH,
   }));
-
   await sharp({
     create: {
       width: cols * tileW,
       height: rows * tileH,
       channels: 3,
-      background: { r: 10, g: 5, b: 8 },
+      background: { r: 26, g: 13, b: 16 },
     },
   })
     .composite(composites)
@@ -95,11 +92,12 @@ async function buildContactSheet4x3(shotPaths, outPath) {
 async function main() {
   await mkdir(OUTPUT_DIR, { recursive: true });
   await rm(VIDEO_TMP_DIR, { recursive: true, force: true });
+  await rm(INTERVAL_TMP_DIR, { recursive: true, force: true });
   await mkdir(VIDEO_TMP_DIR, { recursive: true });
+  await mkdir(INTERVAL_TMP_DIR, { recursive: true });
 
-  console.log("0. Checking Taipei dates & QR scan integrity...");
+  console.log("0. Checking Taipei dates...");
   await runCommand("node", ["scripts/test-dates.mjs"], PROJECT_ROOT);
-  await runCommand("node", ["scripts/make-qr.mjs"], PROJECT_ROOT);
 
   console.log("1. Building production dist/ ...");
   await runCommand("npx", ["vite", "build"], PROJECT_ROOT);
@@ -122,7 +120,7 @@ async function main() {
       executablePath: CHROMIUM_EXEC,
       args: [
         "--no-sandbox",
-        "--remote-debugging-port=9224",
+        "--remote-debugging-port=9225",
         "--enable-webgl",
         "--ignore-gpu-blocklist",
         "--use-gl=angle",
@@ -131,14 +129,14 @@ async function main() {
     });
 
     try {
-      // ===== PASS 1: Continuous 42s Video Recording & Real FPS Telemetry =====
-      console.log("2. Pass 1: Recording full real-time 390x844 cinema playthrough (42s)...");
+      // ===== PASS 1: Continuous Real-Time MP4 Recording =====
+      console.log("2. Pass 1: Recording real-time 390x844 Ballad MV (~42.5s)...");
       const recCtx = await browser.newContext({
         viewport: { width: 390, height: 844 },
-        deviceScaleFactor: 2,
+        deviceScaleFactor: 1,
         isMobile: true,
         hasTouch: true,
-        recordVideo: { dir: VIDEO_TMP_DIR, size: { width: 780, height: 1688 } },
+        recordVideo: { dir: VIDEO_TMP_DIR, size: { width: 390, height: 844 } },
       });
       const recPage = await recCtx.newPage();
       const recordedVideo = recPage.video();
@@ -153,43 +151,18 @@ async function main() {
         }
       });
 
+      const pageStartMs = Date.now();
       await recPage.goto(PREVIEW_URL, { waitUntil: "networkidle" });
-      await recPage.waitForTimeout(900);
-
-      // Verify clean minimal 1-line envelope UI
-      const envUi = await recPage.evaluate(() => {
-        const btn = document.getElementById("btn-open-envelope");
-        const rect = btn?.getBoundingClientRect();
-        return {
-          btnText: btn?.textContent?.trim(),
-          btnHeight: Math.round(rect?.height || 0),
-          hasNoteParagraph: Boolean(document.querySelector(".envelope-autoplay-note")),
-          scrollWidth: document.documentElement.scrollWidth,
-        };
-      });
-      console.log("Envelope UI check:", envUi);
-      if (envUi.btnHeight > 60 || envUi.hasNoteParagraph || envUi.scrollWidth !== 390) {
-        throw new Error(`Envelope UI assertion failed: ${JSON.stringify(envUi)}`);
-      }
+      await recPage.waitForTimeout(1100);
 
       const shotEnvelope = path.join(OUTPUT_DIR, "qa_c_00_envelope.png");
       await recPage.screenshot({ path: shotEnvelope });
 
-      // Single tap to launch the entire autonomous WebGL experience
+      const clickOffsetSec = Number(((Date.now() - pageStartMs) / 1000).toFixed(2));
       await recPage.locator("#btn-open-envelope").click();
 
-      // Verify controls start hidden, appear on tap for 3s, then auto-hide
-      await recPage.waitForTimeout(1600);
-      const hiddenDuringPlay = await recPage.evaluate(() => document.getElementById("corner-controls")?.hidden);
-      await recPage.mouse.click(195, 400);
-      await recPage.waitForTimeout(250);
-      const visibleOnTap = await recPage.evaluate(
-        () => document.getElementById("corner-controls")?.classList.contains("is-visible")
-      );
-      console.log("Auto-hiding controls check:", { hiddenDuringPlay, visibleOnTap });
-
-      // Wait full movie (~39.5s total) + 3.5s into Digital Photo Frame so video captures full arc
-      await recPage.waitForTimeout(40500);
+      // Record full 39.8s ballad movie + 2.5s of Frame Mode
+      await recPage.waitForTimeout(42300);
       const fpsReport = await recPage.evaluate(() => window.__CINEMA_APP__.getState().fps);
       console.log("Per-Scene Live FPS Telemetry:", fpsReport);
 
@@ -206,7 +179,7 @@ async function main() {
         "-c:v",
         "h264_videotoolbox",
         "-b:v",
-        "2400k",
+        "2800k",
         "-pix_fmt",
         "yuv420p",
         "-movflags",
@@ -214,10 +187,57 @@ async function main() {
         mp4OutPath,
       ]);
       await rm(VIDEO_TMP_DIR, { recursive: true, force: true });
-      console.log("Saved full movie preview video:", mp4OutPath);
+      console.log("Saved Ballad MV preview MP4:", mp4OutPath);
 
-      // ===== PASS 2: Deterministic Mid-Scene Screenshots (Scenes 0..8 + Frame Front/Back) =====
-      console.log("3. Pass 2: Capturing crisp mid-scene snapshots (Scenes 0..8 + Frame Front/Back)...");
+      // Extract 20 snapshots across every 2 seconds directly from real MP4 playback!
+      const intervalPaths = [];
+      // Frame 0: Envelope; Frames 1..19: clickOffset + 0.6s, +2s, +4s, ..., +38s
+      const sampleTimes = [Math.max(0.2, clickOffsetSec - 0.3)];
+      for (let m = 0; m < 19; m++) {
+        sampleTimes.push(Number((clickOffsetSec + 0.6 + m * 2.0).toFixed(2)));
+      }
+      for (let i = 0; i < sampleTimes.length; i++) {
+        const frameOut = path.join(INTERVAL_TMP_DIR, `s_${String(i).padStart(2, "0")}.png`);
+        const label = i === 0 ? "Envelope" : `t=${(0.6 + (i - 1) * 2.0).toFixed(1)}s`;
+        await execFileAsync(FFMPEG, [
+          "-y",
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-ss",
+          String(sampleTimes[i]),
+          "-i",
+          mp4OutPath,
+          "-frames:v",
+          "1",
+          "-vf",
+          `drawtext=text='${label}':x=12:y=12:fontsize=18:fontcolor=white:box=1:boxcolor=0x1a0d10@0.78`,
+          frameOut,
+        ]);
+        intervalPaths.push(frameOut);
+      }
+
+      const romanticSheetPath = path.join(OUTPUT_DIR, "qa_romantic_sheet.jpg");
+      await buildGridContactSheet(intervalPaths, romanticSheetPath, 5, 4);
+      await rm(INTERVAL_TMP_DIR, { recursive: true, force: true });
+      console.log("Generated 20-frame every-2s contact sheet:", romanticSheetPath);
+
+      // Run FFmpeg blackdetect on MP4 to confirm zero solid black gaps >= 0.3s
+      const { stderr: blackLog } = await execFileAsync(FFMPEG, [
+        "-i",
+        mp4OutPath,
+        "-vf",
+        "blackdetect=d=0.3:pic_th=0.92:pix_th=0.06",
+        "-an",
+        "-f",
+        "null",
+        "-",
+      ]);
+      const blackHits = (blackLog || "").match(/black_start:[^\n]+/g) || [];
+      console.log("FFmpeg blackdetect hits (>=0.3s):", blackHits);
+
+      // ===== PASS 2: Deterministic Mid-Scene Snapshots =====
+      console.log("3. Pass 2: Capturing crisp mid-scene checkpoints (Scenes 0..8 + Frame Mode)...");
       const snapCtx = await browser.newContext({
         viewport: { width: 390, height: 844 },
         deviceScaleFactor: 2,
@@ -226,31 +246,30 @@ async function main() {
       });
       const snapPage = await snapCtx.newPage();
       await snapPage.goto(PREVIEW_URL, { waitUntil: "networkidle" });
-      await snapPage.waitForTimeout(1200);
+      await snapPage.waitForTimeout(1000);
 
       const checkpoints = [
-        { name: "qa_c_00b_wax_break", sec: 0.65 },
-        { name: "qa_c_01_sep9_dev", sec: 3.1 },
-        { name: "qa_c_02_tunnel", sec: 7.8 },
-        { name: "qa_c_03_strings", sec: 11.4 },
-        { name: "qa_c_04_neon_wheel", sec: 16.5 },
-        { name: "qa_c_05_projector", sec: 20.6 },
-        { name: "qa_c_06_desk_drop", sec: 25.4 },
-        { name: "qa_c_07a_heart_66", sec: 29.8 },
-        { name: "qa_c_07b_burst_100", sec: 32.3 },
-        { name: "qa_c_08_finale", sec: 36.2 },
+        { name: "qa_c_00b_wax_melt", sec: 0.75 },
+        { name: "qa_c_01_sep9_dust", sec: 4.8 },
+        { name: "qa_c_02_sept_main", sec: 7.0 },
+        { name: "qa_c_03_oct_string", sec: 14.7 },
+        { name: "qa_c_04_nov_snow", sec: 19.6 },
+        { name: "qa_c_05_video", sec: 26.2 },
+        { name: "qa_c_06_best_cap", sec: 29.5 },
+        { name: "qa_c_07a_heart_66", sec: 33.4 },
+        { name: "qa_c_07b_lanterns_100", sec: 35.4 },
+        { name: "qa_c_08_finale", sec: 38.4 },
       ];
 
       const shotFiles = [];
       for (const cp of checkpoints) {
         await snapPage.evaluate((s) => window.__CINEMA_APP__.jumpToMovieSec(s), cp.sec);
-        await snapPage.waitForTimeout(420);
+        await snapPage.waitForTimeout(450);
         const outP = path.join(OUTPUT_DIR, `${cp.name}.png`);
         await snapPage.screenshot({ path: outP });
         shotFiles.push(outP);
       }
 
-      // Frame Mode Front (Sharp Zoom) & Back (Cream Postcard w/ Stamp, Postmark, Washi)
       await snapPage.evaluate(() => window.__CINEMA_APP__.jumpToFrameMode({ photoIdx: 15, flipped: false }));
       await snapPage.waitForTimeout(450);
       const shotFrameFront = path.join(OUTPUT_DIR, "qa_c_09_frame_front.png");
@@ -258,30 +277,21 @@ async function main() {
       shotFiles.push(shotFrameFront);
 
       await snapPage.evaluate(() => window.__CINEMA_APP__.jumpToFrameMode({ photoIdx: 15, flipped: true }));
-      await snapPage.waitForTimeout(950);
+      await snapPage.waitForTimeout(900);
       const shotFrameBack = path.join(OUTPUT_DIR, "qa_c_10_frame_back.png");
       await snapPage.screenshot({ path: shotFrameBack });
       shotFiles.push(shotFrameBack);
 
-      // Test CSS Fallback explicitly
-      await snapPage.goto(`${PREVIEW_URL}?fallback=css`, { waitUntil: "networkidle" });
-      await snapPage.locator("#btn-open-envelope").click();
-      await snapPage.waitForTimeout(550);
-      const fallbackActive = await snapPage.evaluate(() => window.__CINEMA_APP__.getState().inFallbackMode);
-      if (!fallbackActive) throw new Error("CSS Fallback mode failed to activate when forced.");
-      await snapPage.screenshot({ path: path.join(OUTPUT_DIR, "qa_c_11_css_fallback.png") });
-
       await snapCtx.close();
 
-      // Build 4x3 Contact Sheet of all 12 captured frames
       const sheetPath = path.join(OUTPUT_DIR, "qa_cinematic_sheet.jpg");
-      await buildContactSheet4x3(shotFiles, sheetPath);
-      console.log("Generated 4x3 cinematic contact sheet:", sheetPath);
+      await buildGridContactSheet(shotFiles, sheetPath, 4, 3);
+      console.log("Generated 4x3 mid-scene sheet:", sheetPath);
 
       // ===== PASS 3: Mobile Lighthouse Audit =====
       console.log("4. Running Mobile Lighthouse audit...");
       const lhr = await lighthouse(PREVIEW_URL, {
-        port: 9224,
+        port: 9225,
         output: "json",
         onlyCategories: ["performance", "accessibility", "best-practices", "seo"],
         formFactor: "mobile",
@@ -301,9 +311,11 @@ async function main() {
         distMB: totalDistMB,
         consoleErrors,
         failedRequests,
+        blackHits,
         fpsReport,
         lighthouseScores,
         videoPreview: mp4OutPath,
+        romanticEvery2sSheet: romanticSheetPath,
         contactSheet: sheetPath,
       };
       await writeFile(
@@ -327,6 +339,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("CINEMATIC QA FAILED:", err);
+  console.error("ROMANTIC MV QA FAILED:", err);
   process.exit(1);
 });

@@ -1,5 +1,12 @@
 import "./style.css";
-import { ALL_PHOTOS, HERO_PHOTO, SITE_META, DATE_RANGE_DOT } from "./config.js";
+import {
+  ALL_PHOTOS,
+  DATE_RANGE_DOT,
+  SITE_META,
+  VOICE_ENABLED,
+  VOICE_SUBTITLE_VI,
+  VOICE_SUBTITLE_ZH,
+} from "./config.js";
 import { createAudioEngine } from "./audio.js";
 import { initFilmstrip } from "./filmstrip.js";
 
@@ -18,29 +25,36 @@ function bootstrap() {
   const cinemaUiLayer = document.getElementById("cinema-ui-layer");
   const cssFallbackStage = document.getElementById("css-fallback-stage");
 
-  const fireflySvg = document.getElementById("firefly-date-svg");
+  const fireflySvg = document.getElementById("firefly-date-wrap");
   const fireflyText = document.getElementById("firefly-date-text");
   const chapterOverlay = document.getElementById("chapter-title-overlay");
   const chapterZhEl = document.getElementById("chapter-overlay-zh");
   const chapterViEl = document.getElementById("chapter-overlay-vi");
 
+  const scene6CaptionOverlay = document.getElementById("scene6-caption-overlay");
+  const scene6CapZh = document.getElementById("scene6-cap-zh");
+  const scene6CapVi = document.getElementById("scene6-cap-vi");
+
   const climaxOverlay = document.getElementById("climax-bottom-overlay");
+  const climaxInkSvg = document.getElementById("climax-ink-100-svg");
+  const climaxInkPaths = Array.from(document.querySelectorAll(".ink-100-stroke"));
   const climaxCountEl = document.getElementById("climax-fast-count");
 
   const finaleOverlay = document.getElementById("finale-overlay");
   const finaleWriteText = document.getElementById("finale-write-text");
+  const finaleVoiceSub = document.getElementById("finale-voice-sub");
   const finaleHeart = document.getElementById("finale-beating-heart");
 
   const frameStatusBar = document.getElementById("frame-status-bar");
   const frameStatusCaption = document.getElementById("frame-status-caption");
   const frameCycleTimer = document.getElementById("frame-cycle-timer");
 
+  const rawFilmstrip = initFilmstrip(document.getElementById("filmstrip-dock"));
+
   const cornerControls = document.getElementById("corner-controls");
   const btnReplay = document.getElementById("btn-replay-movie");
   const btnAudioToggle = document.getElementById("btn-audio-toggle");
   const audioIconEl = document.getElementById("corner-audio-icon");
-
-  const rawFilmstrip = initFilmstrip(document.getElementById("filmstrip-dock"));
 
   let stripExpandedUntil = 0;
   let lastShownChapter = "";
@@ -62,7 +76,6 @@ function bootstrap() {
     } catch {}
   }
 
-  /** Reveal corner controls for strictly 3 seconds on any user tap during playback */
   function revealControlsTemporarily() {
     if (!screenEnvelope.hidden || !cornerControls) return;
     cornerControls.hidden = false;
@@ -79,17 +92,31 @@ function bootstrap() {
   function showChapterTitleOnce(sceneId, meta) {
     if (sceneId === "scene1_stroke") {
       if (!fireflySvg || !fireflyText) return;
-      fireflySvg.hidden = meta.fadeOut >= 0.98;
-      const len = 520;
-      fireflyText.style.strokeDashoffset = String(Math.round(len * (1 - (meta.strokeProgress || 0))));
-      fireflySvg.style.opacity = String(Math.max(0, 1 - (meta.fadeOut || 0)));
+      const fade = meta.fadeOut || 0;
+      fireflySvg.hidden = fade >= 0.98;
+      const p = Math.max(0, Math.min(1, meta.strokeProgress || 0));
+      fireflyText.style.strokeDashoffset = String(Math.round(480 * (1 - p)));
+      fireflyText.style.fillOpacity = String(Math.max(0, (p - 0.35) / 0.65));
+      fireflySvg.style.opacity = String(Math.max(0, 1 - fade));
       return;
     }
 
-    if (fireflySvg) fireflySvg.hidden = true;
-    stripExpandedUntil = performance.now() + 1900;
+    if (fireflySvg && sceneId !== "scene1_sep9") fireflySvg.hidden = true;
 
-    if (!meta?.zh || sceneId === "opening" || sceneId === "scene7_climax" || sceneId === "scene8_finale") {
+    // Expand filmstrip ONLY briefly at gentle milestones, NOT during Scene 6 captions or opening
+    if (sceneId !== "scene6_best" && sceneId !== "opening") {
+      stripExpandedUntil = performance.now() + 1600;
+    } else {
+      stripExpandedUntil = 0;
+    }
+
+    if (
+      !meta?.zh ||
+      sceneId === "opening" ||
+      sceneId === "scene1_sep9" ||
+      sceneId === "scene7_climax" ||
+      sceneId === "scene8_finale"
+    ) {
       clearTimeout(chapterTimer);
       if (chapterOverlay) {
         chapterOverlay.hidden = true;
@@ -97,11 +124,11 @@ function bootstrap() {
       }
       return;
     }
+
     if (sceneId === lastShownChapter) return;
     lastShownChapter = sceneId;
 
-    // Show chapter title once for 1.5s on chapter start, then dissolve into glow
-    if (sceneId === "scene1_sep9" || sceneId === "scene5_video") return;
+    // Chapter title rests strictly inside Top Safe Zone (12%-22%), NEVER touching center photos
     clearTimeout(chapterTimer);
     if (chapterZhEl) chapterZhEl.textContent = meta.zh;
     if (chapterViEl) chapterViEl.textContent = meta.vi;
@@ -112,12 +139,25 @@ function bootstrap() {
         chapterOverlay.classList.add("is-dissolving");
         window.setTimeout(() => {
           chapterOverlay.hidden = true;
-        }, 550);
-      }, 1450);
+        }, 650);
+      }, 2100);
     }
   }
 
-  /** Lightweight CSS 3D fallback if GPU measures < 30 FPS or WebGL is unavailable */
+  function updateScene6Caption(photo) {
+    if (!scene6CaptionOverlay) return;
+    if (!photo) {
+      scene6CaptionOverlay.hidden = true;
+      return;
+    }
+    scene6CaptionOverlay.hidden = false;
+    if (scene6CapZh) scene6CapZh.textContent = `${photo.titleZh || ""}`;
+    if (scene6CapVi) {
+      const dateStr = photo.displayDate && photo.displayDate !== "我們的故事" ? `${photo.displayDate} · ` : "";
+      scene6CapVi.textContent = `${dateStr}${photo.titleVi || ""}`;
+    }
+  }
+
   function activateCssFallback() {
     if (inFallbackMode) return;
     inFallbackMode = true;
@@ -150,7 +190,11 @@ function bootstrap() {
 
   const filmstripProxy = {
     setProgress(k, sceneId) {
-      const isExpanded = sceneId === "scene7_climax" || performance.now() < stripExpandedUntil;
+      const isExpanded =
+        sceneId !== "scene6_best" &&
+        sceneId !== "opening" &&
+        sceneId !== "scene8_finale" &&
+        (sceneId === "scene7_climax" || performance.now() < stripExpandedUntil);
       rawFilmstrip.setProgress(k, isExpanded);
     },
     setClimax(v) {
@@ -168,21 +212,41 @@ function bootstrap() {
           audio,
           filmstrip: filmstripProxy,
           onChapterEnter: showChapterTitleOnce,
-          onClimaxUi: ({ count, showHappyText }) => {
+          onScene6Caption: updateScene6Caption,
+          onClimaxUi: ({ count, showHandwriting, writeProgress, showSubtitles }) => {
             if (!climaxOverlay) return;
-            climaxOverlay.hidden = !showHappyText && count === 0;
-            climaxOverlay.classList.toggle("has-title", Boolean(showHappyText));
-            if (climaxCountEl) climaxCountEl.textContent = String(count);
+            climaxOverlay.hidden = count === 0 && !showHandwriting;
+            climaxOverlay.classList.toggle("has-title", Boolean(showSubtitles));
+            if (climaxCountEl && count > 0) {
+              climaxCountEl.textContent = `第 ${count} 天 · Ngày ${count}`;
+            }
+            if (climaxInkSvg) {
+              climaxInkSvg.hidden = !showHandwriting;
+              if (showHandwriting) {
+                const p = Math.max(0, Math.min(1, writeProgress || 0));
+                climaxInkPaths.forEach((pathEl, idx) => {
+                  const segStart = idx * 0.25;
+                  const segP = Math.max(0, Math.min(1, (p - segStart) / 0.5));
+                  pathEl.style.strokeDashoffset = String(Math.round(100 * (1 - segP)));
+                });
+              }
+            }
           },
           onFinaleUi: ({ show, writeProgress, heartBeatScale }) => {
             if (!finaleOverlay) return;
             finaleOverlay.hidden = !show;
             if (!show) return;
             if (climaxOverlay) climaxOverlay.hidden = true;
+            if (scene6CaptionOverlay) scene6CaptionOverlay.hidden = true;
             if (finaleWriteText) {
               const p = Math.max(0, Math.min(1, writeProgress || 0));
-              finaleWriteText.style.strokeDashoffset = String(Math.round(420 * (1 - p)));
-              finaleWriteText.style.fillOpacity = String(Math.max(0, (p - 0.55) / 0.45));
+              finaleWriteText.style.strokeDashoffset = String(Math.round(480 * (1 - p)));
+              finaleWriteText.style.fillOpacity = String(Math.max(0, (p - 0.4) / 0.6));
+            }
+            if (finaleVoiceSub) {
+              const subTxt = VOICE_SUBTITLE_VI || VOICE_SUBTITLE_ZH;
+              finaleVoiceSub.hidden = !(VOICE_ENABLED && subTxt);
+              if (subTxt) finaleVoiceSub.textContent = subTxt;
             }
             if (finaleHeart && heartBeatScale) {
               finaleHeart.style.transform = `scale(${heartBeatScale.toFixed(3)})`;
@@ -191,14 +255,16 @@ function bootstrap() {
           onFrameModeUi: ({ photo, flipped, pausedSec, cycleSecLeft }) => {
             if (fireflySvg) fireflySvg.hidden = true;
             if (chapterOverlay) chapterOverlay.hidden = true;
+            if (scene6CaptionOverlay) scene6CaptionOverlay.hidden = true;
             if (climaxOverlay) climaxOverlay.hidden = true;
             if (finaleOverlay) finaleOverlay.hidden = true;
             if (rawFilmstrip) rawFilmstrip.setVisible(false);
             if (frameStatusBar) {
               frameStatusBar.hidden = false;
-              frameStatusCaption.textContent = pausedSec > 0
-                ? `Tạm dừng ${pausedSec}s · ${photo.displayDate || "100 天"}`
-                : `${flipped ? "Mặt sau bưu thiếp" : photo.titleVi} · Chạm để xem thiệp`;
+              frameStatusCaption.textContent =
+                pausedSec > 0
+                  ? `Tạm dừng ${pausedSec}s · ${photo.displayDate || "100 天"}`
+                  : `${flipped ? "Mặt sau bưu thiếp" : photo.titleVi} · Chạm để xem thiệp`;
               frameCycleTimer.textContent = `${cycleSecLeft}s`;
             }
           },
@@ -217,15 +283,15 @@ function bootstrap() {
     return enginePromise;
   }
 
-  // Silently preload WebGL chunk + 26 <=1024px WebP textures during Envelope screen!
   window.setTimeout(() => {
     ensureWebGLEngine().then((eng) => eng?.preloadAll());
-  }, 350);
+  }, 320);
 
   async function startFullMovieFlow(startAtSec = 0, { deterministic = false } = {}) {
     lastShownChapter = "";
-    stripExpandedUntil = performance.now() + 1800;
+    stripExpandedUntil = 0;
     if (frameStatusBar) frameStatusBar.hidden = true;
+    if (scene6CaptionOverlay) scene6CaptionOverlay.hidden = true;
     rawFilmstrip.setVisible(true);
     rawFilmstrip.setClimax(false);
     cinemaUiLayer.hidden = false;
@@ -248,23 +314,19 @@ function bootstrap() {
 
     audio.play().catch(() => {});
     requestWakeLock();
-    if (videoEl) {
-      videoEl.load();
-    }
+    if (videoEl) videoEl.load();
 
     waxCard?.classList.add("is-opening");
     screenEnvelope.classList.add("is-leaving");
 
-    // Start WebGL scene 0 seamlessly as card begins parting so zoom dives right into envelope!
     await startFullMovieFlow(0);
 
     window.setTimeout(() => {
       screenEnvelope.hidden = true;
       opening = false;
-    }, 360);
+    }, 420);
   });
 
-  // Tap anywhere during movie/frame shows controls cleanly for 3s & pauses Frame Mode 10s if active
   document.addEventListener("pointerdown", (e) => {
     if (screenEnvelope.hidden) {
       if (!e.target.closest("#corner-controls")) {
@@ -298,7 +360,6 @@ function bootstrap() {
     }
   });
 
-  // Deterministic QA hooks for multi-scene visual & FPS verification
   window.__CINEMA_APP__ = {
     getState: () => ({
       engine: engine?.getState(),

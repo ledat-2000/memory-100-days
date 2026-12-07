@@ -4,34 +4,36 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 
-import { ALL_PHOTOS, CHAPTERS, HERO_PHOTO, VIDEO_CLIP } from "../config.js";
+import { ALL_PHOTOS, CHAPTERS, HERO_PHOTO, VOICE_ENABLED } from "../config.js";
 import { CHAPTER_PALETTES, createPaletteBlender } from "./palettes.js";
 import { BG_SKY_VERT, BG_SKY_FRAG, CinemaPostShader } from "./shaders.js";
-import { buildSparkleSpriteTexture, createMediaPool } from "./polaroidFactory.js";
+import { createMediaPool } from "./polaroidFactory.js";
 import {
-  buildWoodDeskTexture,
   createAmbientParticles,
   createDenseHeartCollageProp,
   createEnvelopeProp,
-  createGold100Plane,
-  createHundredHeartsExplosion,
-  createNeonWheelProp,
-  createProjectorRig,
+  createNightLightsAndSnowProp,
+  createPetalRainProp,
+  createPhotoDustConvergence,
+  createSkyLanternsAscent,
   createStringLightsProp,
+  createVideoPolaroidProp,
 } from "./sceneProps.js";
 
-/** Timeline checkpoints matching beats.json & filmstrip progression */
+/** Ballad Phrase-Aligned Timeline (~39.8s total; every featured photo stays >= 1.85s) */
 export const FILM_TIMELINE = [
-  { id: "opening", palette: "intro", start: 0.0, end: 1.4, frameStart: 0, frameEnd: 1 },
-  { id: "scene1_sep9", palette: "intro", start: 1.4, end: 4.5, frameStart: 1, frameEnd: 6 },
-  { id: "scene2_sep", palette: "ch1", start: 4.5, end: 9.6, frameStart: 6, frameEnd: 21 },
-  { id: "scene3_oct", palette: "ch2", start: 9.6, end: 14.7, frameStart: 22, frameEnd: 52 },
-  { id: "scene4_nov", palette: "ch3", start: 14.7, end: 18.8, frameStart: 53, frameEnd: 70 },
-  { id: "scene5_video", palette: "ch4_video", start: 18.8, end: 22.9, frameStart: 71, frameEnd: 72 },
-  { id: "scene6_best", palette: "ch5_best", start: 22.9, end: 28.0, frameStart: 73, frameEnd: 90 },
-  { id: "scene7_climax", palette: "climax", start: 28.0, end: 33.2, frameStart: 91, frameEnd: 100 },
-  { id: "scene8_finale", palette: "finale", start: 33.2, end: 39.2, frameStart: 100, frameEnd: 100 },
+  { id: "opening", palette: "intro", start: 0.0, end: 1.9, frameStart: 0, frameEnd: 1 },
+  { id: "scene1_sep9", palette: "intro", start: 1.9, end: 5.7, frameStart: 1, frameEnd: 6 },
+  { id: "scene2_sep", palette: "ch1", start: 5.7, end: 11.4, frameStart: 6, frameEnd: 21 },
+  { id: "scene3_oct", palette: "ch2", start: 11.4, end: 17.1, frameStart: 22, frameEnd: 52 },
+  { id: "scene4_nov", palette: "ch3", start: 17.1, end: 24.5, frameStart: 53, frameEnd: 70 },
+  { id: "scene5_video", palette: "ch4_video", start: 24.5, end: 28.3, frameStart: 71, frameEnd: 72 },
+  { id: "scene6_best", palette: "ch5_best", start: 28.3, end: 32.1, frameStart: 73, frameEnd: 90 },
+  { id: "scene7_climax", palette: "climax", start: 32.1, end: 36.1, frameStart: 91, frameEnd: 100 },
+  { id: "scene8_finale", palette: "finale", start: 36.1, end: 39.8, frameStart: 100, frameEnd: 100 },
 ];
+
+export const MOVIE_DURATION_SEC = FILM_TIMELINE[FILM_TIMELINE.length - 1].end;
 
 export function mapMovieSecToFrame(sec) {
   for (let i = 0; i < FILM_TIMELINE.length; i++) {
@@ -53,31 +55,33 @@ export function getSceneAtTime(sec) {
   return FILM_TIMELINE[FILM_TIMELINE.length - 1];
 }
 
-function easeOutCubic(t) {
-  return 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+function clamp01(v) {
+  return Math.max(0, Math.min(1, v));
 }
 
-function easeOutBounce(t) {
-  const x = Math.max(0, Math.min(1, t));
-  if (x < 1 / 2.75) return 7.5625 * x * x;
-  if (x < 2 / 2.75) {
-    const k = x - 1.5 / 2.75;
-    return 7.5625 * k * k + 0.75;
-  }
-  if (x < 2.5 / 2.75) {
-    const k = x - 2.25 / 2.75;
-    return 7.5625 * k * k + 0.9375;
-  }
-  const k = x - 2.625 / 2.75;
-  return 7.5625 * k * k + 0.984375;
+function sineInOut(t) {
+  const x = clamp01(t);
+  return 0.5 - 0.5 * Math.cos(Math.PI * x);
+}
+
+function power2Out(t) {
+  const x = clamp01(t);
+  return 1 - (1 - x) * (1 - x);
+}
+
+/** Smooth fade-in and fade-out envelope for a photo slot with generous cross-dissolve overlap */
+function slotOpacityEnvelope(localT, slotStart, slotEnd, overlap = 0.45) {
+  if (localT < slotStart - overlap * 0.5 || localT > slotEnd + overlap * 0.5) return 0;
+  const fadeIn = clamp01((localT - (slotStart - overlap * 0.35)) / (overlap * 0.85));
+  const fadeOut = clamp01(((slotEnd + overlap * 0.35) - localT) / (overlap * 0.85));
+  return Math.min(sineInOut(fadeIn), sineInOut(fadeOut));
 }
 
 /**
- * Full WebGL 3D Short-Film & Digital Photo Frame Engine:
- * - Custom GLSL paper vertex bending, Polaroid chemical develop, blurred DOF, particle dissolve & page curl
- * - Postprocessing: UnrealBloomPass + Film Grain + Vignette + Bass Chromatic Aberration + 4 Transitions
- * - Real-time 40-150Hz Bass reactivity (Bloom, Particles, Lights, Heart Beat & Camera Shake)
- * - Automatic 2-second FPS monitoring with <45fps quality scaling & <30fps CSS3D fallback
+ * Romantic Ballad MV WebGL Engine:
+ * - Soft, unhurried easing (sine.inOut & power2.out), subtle <=10% bass breath, zero camera shake
+ * - Aspect-aware Polaroid sizing (~70% screen width) keeping all faces safely inside 25%-85% height
+ * - Strictly 3 gentle transitions: Warm Light Leak cross-dissolve, Dreamy glow dissolve, Warm Cream Bloom
  */
 export function initCinematicWebGL({
   canvas,
@@ -85,6 +89,7 @@ export function initCinematicWebGL({
   audio,
   filmstrip,
   onChapterEnter,
+  onScene6Caption,
   onClimaxUi,
   onFinaleUi,
   onFrameModeUi,
@@ -104,8 +109,8 @@ export function initCinematicWebGL({
 
   let initialized = false;
   let destroyed = false;
-  let qualityTier = "high"; // "high" | "medium"
-  let mode = "idle"; // "idle" | "movie" | "frame"
+  let qualityTier = "high";
+  let mode = "idle";
 
   const palette = createPaletteBlender("intro");
   let skyMat = null;
@@ -113,49 +118,65 @@ export function initCinematicWebGL({
   let accentLight = null;
   let particles = null;
 
-  // Stage scene containers
+  // Groups for Scenes 0..8 & Digital Frame
   let grp0 = null;
   let envProp = null;
 
   let grp1 = null;
-  let fireflySprite = null;
   let p01Card = null;
+  let p01Dust = null;
 
   let grp2 = null;
-  let tunnelCards = [];
+  let ch1MainCards = [];
+  let ch1BgCards = [];
 
   let grp3 = null;
   let stringProp = null;
   let stringCards = [];
 
   let grp4 = null;
-  let neonProp = null;
-  let neonCards = [];
+  let nightProp = null;
+  let nightCards = [];
 
   let grp5 = null;
-  let projectorRig = null;
-  let videoSideCards = [];
+  let videoProp = null;
 
   let grp6 = null;
-  let deskMesh = null;
-  let deskCards = [];
-  let splitCards = [];
+  let bestCards = [];
+  let bestPetals = null;
 
   let grp7 = null;
   let heartCollage = null;
-  let hundredHearts = null;
-  let gold100Plane = null;
-  let climaxCountEl = null;
+  let skyLanterns = null;
 
   let grp8 = null;
   let heroFinaleCard = null;
+  let heroDust = null;
+  let finalePetals = null;
+  let finaleLanternsRef = null;
+  let voiceStartedInFinale = false;
+  let voicePlayingNow = false;
+  let voiceRmsSmooth = 0;
 
-  // Digital Photo Frame group (Sec F)
   let grpFrame = null;
   let frameSpotCard = null;
   let frameRingCards = [];
 
   let allGroups = [];
+
+  function photoById(id) {
+    return ALL_PHOTOS.find((p) => p.id === id) || ALL_PHOTOS[0];
+  }
+
+  /** Compute safe camera Z so any object of width W & height H stays within comfortable viewport ratios */
+  function safeDistFor(worldW = 1.45, worldH = 1.9, maxWRatio = 0.72, maxHRatio = 0.56) {
+    const vFovRad = (45 * Math.PI) / 180;
+    const tanHalf = Math.tan(vFovRad * 0.5);
+    const aspect = camera ? camera.aspect : 390 / 844;
+    const zForH = worldH / (2 * tanHalf * maxHRatio);
+    const zForW = worldW / (2 * tanHalf * aspect * maxWRatio);
+    return Math.max(4.0, zForH, zForW);
+  }
 
   function initThree() {
     if (initialized) return true;
@@ -175,19 +196,18 @@ export function initCinematicWebGL({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.02;
 
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(48, w / Math.max(1, h), 0.1, 60);
-    camera.position.set(0, 0, 4.4);
+    camera = new THREE.PerspectiveCamera(45, w / Math.max(1, h), 0.1, 60);
+    camera.position.set(0, 0, safeDistFor(1.45, 1.9, 0.72, 0.54));
 
-    // Background Gradient Shader Quad
     skyMat = new THREE.ShaderMaterial({
       uniforms: {
-        uTopColor: { value: new THREE.Color("#090407") },
-        uBotColor: { value: new THREE.Color("#040203") },
-        uAccentColor: { value: new THREE.Color("#ffb570") },
-        uSpotGlow: { value: 0.45 },
+        uTopColor: { value: new THREE.Color("#241014") },
+        uBotColor: { value: new THREE.Color("#15090b") },
+        uAccentColor: { value: new THREE.Color("#d9b26f") },
+        uSpotGlow: { value: 0.35 },
         uSpotPos: { value: new THREE.Vector2(0.5, 0.52) },
         uTime: { value: 0 },
       },
@@ -201,31 +221,27 @@ export function initCinematicWebGL({
     skyQuad.renderOrder = -100;
     scene.add(skyQuad);
 
-    // Dynamic Scene Lighting
-    const hemi = new THREE.HemisphereLight("#fff1e0", "#220a12", 1.1);
+    const hemi = new THREE.HemisphereLight("#ffe8d2", "#1a0d10", 1.15);
     scene.add(hemi);
-    mainLight = new THREE.DirectionalLight("#ffd8a8", 1.5);
-    mainLight.position.set(1.5, 2.6, 4.0);
+    mainLight = new THREE.DirectionalLight("#ffe2b8", 1.25);
+    mainLight.position.set(1.2, 2.2, 4.2);
     scene.add(mainLight);
-    accentLight = new THREE.PointLight("#ff7494", 2.2, 16);
-    accentLight.position.set(0, 0.4, 3.2);
+    accentLight = new THREE.PointLight("#f4b6c2", 1.2, 16);
+    accentLight.position.set(0, 0.3, 3.2);
     scene.add(accentLight);
 
-    // Ambient Sparkles
-    particles = createAmbientParticles(260);
+    particles = createAmbientParticles(160);
     scene.add(particles.points);
 
-    // Build Scenes 0..8 & Digital Frame
     buildScenes();
 
-    // EffectComposer Postprocessing: HDR HalfFloat Render -> Selective UnrealBloom (>1.02) -> CinemaPostShader
     const pr = Math.min(window.devicePixelRatio || 1, 2);
     hdrTarget = new THREE.WebGLRenderTarget(Math.round(w * pr), Math.round(h * pr), {
       type: THREE.HalfFloatType,
     });
     composer = new EffectComposer(renderer, hdrTarget);
     composer.addPass(new RenderPass(scene, camera));
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.48, 0.42, 1.02);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.32, 0.44, 1.04);
     composer.addPass(bloomPass);
     postPass = new ShaderPass(CinemaPostShader);
     composer.addPass(postPass);
@@ -236,159 +252,144 @@ export function initCinematicWebGL({
     return true;
   }
 
-  function photoById(id) {
-    return ALL_PHOTOS.find((p) => p.id === id) || ALL_PHOTOS[0];
-  }
-
   function buildScenes() {
-    // SCENE 0: Opening 3D Envelope + Wax Shatter
+    // SCENE 0: Opening 3D Envelope + Soft Melting Seal
     grp0 = new THREE.Group();
     envProp = createEnvelopeProp();
     grp0.add(envProp.group);
 
-    // SCENE 1: Sept 9 — Firefly + Chemical Developing p01
+    // SCENE 1: 9/9 — GPU Golden Dust -> p01
     grp1 = new THREE.Group();
-    fireflySprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: buildSparkleSpriteTexture(),
-        color: new THREE.Color().setRGB(1.85, 1.45, 0.85),
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        depthWrite: false,
-      })
-    );
-    fireflySprite.scale.set(0.65, 0.65, 1);
-    grp1.add(fireflySprite);
-    p01Card = mediaPool.createPolaroidCard(photoById("p01"), { enableBack: false });
-    p01Card.group.scale.setScalar(1.68);
+    const p01Photo = photoById("p01");
+    p01Card = mediaPool.createPolaroidCard(p01Photo, { enableBack: false });
+    p01Card.group.scale.setScalar(1.36);
+    p01Card.group.position.set(0, 0.04, 0.0);
     grp1.add(p01Card.group);
 
-    // SCENE 2: Sept — 3D Photo Tunnel (7 photos: p08, p23, p11, p12, p13, p14, p03)
+    p01Dust = createPhotoDustConvergence(p01Photo, 1.0, 1.28, p01Card.winAspect, { scatterMode: "swirl" });
+    p01Dust.points.scale.setScalar(1.36);
+    p01Dust.points.position.set(0, 0.04, 0.04);
+    grp1.add(p01Dust.points);
+
+    // SCENE 2: 九月 — Centered Main Polaroid (~70% screen) + 3 Distant Dark Blurred Background Cards
     grp2 = new THREE.Group();
-    const ch1Ids = CHAPTERS.find((c) => c.id === "ch1")?.photos || ["p08", "p23", "p11", "p12", "p13", "p14", "p03"];
-    tunnelCards = ch1Ids.map((pid, idx) => {
+    ch1MainCards = ["p14", "p12", "p13"].map((pid) => {
       const card = mediaPool.createPolaroidCard(photoById(pid), { enableBack: false });
-      const angle = idx * 1.15;
-      const radius = pid === "p14" ? 0.08 : 0.85 + (idx % 2) * 0.25;
-      card.group.position.set(
-        pid === "p14" ? 0 : Math.cos(angle) * radius,
-        pid === "p14" ? 0.05 : Math.sin(angle) * 0.72,
-        -idx * 2.35
-      );
-      card.group.rotation.z = (idx % 2 === 0 ? 1 : -1) * 0.14;
-      card.group.scale.setScalar(1.38);
-      card.group.userData.baseX = card.group.position.x;
-      card.group.userData.baseY = card.group.position.y;
-      card.group.userData.baseZ = card.group.position.z;
-      card.group.userData.isHeroSpot = pid === "p14";
+      card.group.scale.setScalar(1.24);
+      card.group.position.set(0, -0.06, 0.15);
+      card.group.visible = false;
+      grp2.add(card.group);
+      return card;
+    });
+    const bgSlots = [
+      { pid: "p08", x: -0.92, y: 0.42, z: -2.8, r: -0.14 },
+      { pid: "p23", x: 0.95, y: -0.34, z: -3.2, r: 0.12 },
+      { pid: "p11", x: -0.58, y: -0.92, z: -3.6, r: -0.09 },
+    ];
+    ch1BgCards = bgSlots.map((slot) => {
+      const card = mediaPool.createPolaroidCard(photoById(slot.pid), { enableBack: false, enableShadow: false });
+      card.frontMat.uniforms.uDofMix.value = 1.0;
+      card.frontMat.uniforms.uDarkTint.value = 0.88;
+      card.group.scale.setScalar(0.92);
+      card.group.position.set(slot.x, slot.y, slot.z);
+      card.group.rotation.z = slot.r;
+      card.group.userData.baseX = slot.x;
+      card.group.userData.baseY = slot.y;
+      card.setOpacity(0.42);
       grp2.add(card.group);
       return card;
     });
 
-    // SCENE 3: Oct — Catenary String Lights + 7 Wooden Clothespin Photos
+    // SCENE 3: 十月 — Warm Fairy String + Clothespin Photos (camera pans slowly between 3 hero slots)
     grp3 = new THREE.Group();
-    stringProp = createStringLightsProp(11, 7);
+    stringProp = createStringLightsProp(13, 5);
     grp3.add(stringProp.group);
-    const ch2Ids = CHAPTERS.find((c) => c.id === "ch2")?.photos || ["p15", "p16", "p17", "p18", "p19", "p20", "p10"];
-    stringCards = ch2Ids.map((pid, idx) => {
+    const ch2Seq = ["p15", "p16", "p18", "p20", "p19"];
+    stringCards = ch2Seq.map((pid, idx) => {
       const card = mediaPool.createPolaroidCard(photoById(pid), { enableBack: false });
       const anchor = stringProp.clips[idx].anchor;
-      card.group.position.copy(anchor).add(new THREE.Vector3(0, -0.82, 0.02));
-      card.group.scale.setScalar(1.08);
+      card.group.position.copy(anchor).add(new THREE.Vector3(0, -0.78, 0.02));
+      card.group.scale.setScalar(1.18);
       card.group.userData.anchor = anchor.clone();
-      card.group.userData.swayOffset = idx * 0.9;
-      card.group.userData.blowVel = new THREE.Vector3((idx - 3) * 1.2, 2.2 + idx * 0.3, -1.8);
+      card.group.userData.swayOffset = idx * 1.1;
       grp3.add(card.group);
       return card;
     });
 
-    // SCENE 4: Nov Night — Neon Wheel + 4 Gondola Photos
+    // SCENE 4: 十一月的夜 — Warm Night Streetlamp Bokeh + Slow Light Snow + 4 Fading Cards
     grp4 = new THREE.Group();
-    neonProp = createNeonWheelProp();
-    neonProp.group.position.set(0, 0.12, -0.4);
-    grp4.add(neonProp.group);
-    const ch3Ids = CHAPTERS.find((c) => c.id === "ch3")?.photos || ["p09", "p05", "p06", "p04"];
-    neonCards = ch3Ids.slice(0, 4).map((pid, idx) => {
+    nightProp = createNightLightsAndSnowProp();
+    grp4.add(nightProp.group);
+    nightCards = ["p05", "p06", "p09", "p04"].map((pid) => {
       const card = mediaPool.createPolaroidCard(photoById(pid), { enableBack: false });
-      card.group.scale.setScalar(0.76);
-      card.group.userData.wheelAngle = (idx / 4) * Math.PI * 2;
-      neonProp.group.add(card.group);
+      card.group.scale.setScalar(1.26);
+      card.group.position.set(0, -0.06, 0.12);
+      card.frontMat.uniforms.uGlowColor.value.set("#ffe2b8");
+      card.frontMat.uniforms.uRimGlow.value = 0.72;
+      card.group.visible = false;
+      grp4.add(card.group);
       return card;
     });
 
-    // SCENE 5: 19/11 Video — Cinema Projector Screen + Volumetric Beam + p21/p22
+    // SCENE 5: 19/11 Video — Centered Clean Warm Polaroid
     grp5 = new THREE.Group();
-    projectorRig = createProjectorRig(videoEl);
-    projectorRig.group.position.set(0, 0.06, 0.2);
-    grp5.add(projectorRig.group);
-    videoSideCards = ["p21", "p22"].map((pid, idx) => {
-      const card = mediaPool.createPolaroidCard(photoById(pid), { enableBack: false });
-      card.group.scale.setScalar(0.78);
-      card.group.position.set(idx === 0 ? -1.24 : 1.24, idx === 0 ? 0.65 : -0.72, -1.2);
-      card.group.rotation.y = idx === 0 ? 0.28 : -0.28;
-      grp5.add(card.group);
-      return card;
-    });
+    videoProp = createVideoPolaroidProp(videoEl);
+    videoProp.group.scale.setScalar(1.36);
+    videoProp.group.position.set(0, -0.05, 0.1);
+    grp5.add(videoProp.group);
 
-    // SCENE 6: Best Moments — Wood Desk Drop + Beat Split-Screen
+    // SCENE 6: 最美的時刻 — Near-Fullscreen 2.5D Slow Zoom + Falling Petals
     grp6 = new THREE.Group();
-    deskMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.5, 9.5),
-      new THREE.MeshStandardMaterial({ map: buildWoodDeskTexture(), roughness: 0.88 })
-    );
-    deskMesh.position.z = -0.3;
-    grp6.add(deskMesh);
-
-    const ch5Ids = CHAPTERS.find((c) => c.id === "ch5_best")?.photos || ["p07", "p02", "p24", "p25", "p26"];
-    const deskLayouts = [
-      { x: -0.46, y: 0.54, r: -0.22, z: 0.02 },
-      { x: 0.48, y: 0.40, r: 0.18, z: 0.06 },
-      { x: -0.40, y: -0.46, r: 0.15, z: 0.1 },
-      { x: 0.42, y: -0.42, r: -0.14, z: 0.14 },
-      { x: 0.0, y: 0.04, r: 0.05, z: 0.19 },
-    ];
-    deskCards = ch5Ids.slice(0, 5).map((pid, idx) => {
-      const card = mediaPool.createPolaroidCard(photoById(pid), { enableBack: false });
-      card.group.scale.setScalar(1.06);
-      card.group.userData.dropLayout = deskLayouts[idx];
-      grp6.add(card.group);
-      return card;
-    });
-
-    splitCards = [0, 1, 2].map((idx) => {
-      const card = mediaPool.createPolaroidCard(photoById(ch5Ids[idx]), { enableBack: false });
+    bestCards = ["p07", "p24"].map((pid) => {
+      const photo = photoById(pid);
+      const card = mediaPool.createPolaroidCard(photo, { enableBack: false, enableShadow: false, borderless: true });
+      card.group.scale.setScalar(1.56);
+      card.group.position.set(0, -0.02, 0.0);
       card.group.visible = false;
       grp6.add(card.group);
       return card;
     });
+    bestPetals = createPetalRainProp(42);
+    grp6.add(bestPetals.group);
 
-    // SCENE 7: Climax 100 Days — 66-Tile Dense Heart + 360 Foil Spin + 100 Heart Burst + Gold 100
+    // SCENE 7: Climax 100 天 — 66 Real Photos Heart w/ Soft Edge Glow -> 100 Rising Sky Lanterns
     grp7 = new THREE.Group();
     heartCollage = createDenseHeartCollageProp(ALL_PHOTOS, mediaPool);
     grp7.add(heartCollage.group);
-    hundredHearts = createHundredHeartsExplosion();
-    grp7.add(hundredHearts.group);
-    gold100Plane = createGold100Plane();
-    gold100Plane.mesh.position.set(0, 0.25, 0.55);
-    grp7.add(gold100Plane.mesh);
+    skyLanterns = createSkyLanternsAscent(100);
+    grp7.add(skyLanterns.group);
 
-    // SCENE 8: Finale — Converge to Hero p16 Chemical Develop
+    // SCENE 8: Finale — Lanterns Become Stars + Dust Converges into Hero p16 + Falling Petals
     grp8 = new THREE.Group();
     heroFinaleCard = mediaPool.createPolaroidCard(HERO_PHOTO, { enableBack: false });
-    heroFinaleCard.group.scale.setScalar(1.32);
-    heroFinaleCard.group.position.set(0, 0.48, 0.15);
+    heroFinaleCard.group.scale.setScalar(1.22);
+    heroFinaleCard.group.position.set(0, 0.14, 0.05);
     grp8.add(heroFinaleCard.group);
 
-    // DIGITAL PHOTO FRAME (Sec F): Foreground Zoom Card (front->back postcard) + Distant 25 DOF Orbit
+    heroDust = createPhotoDustConvergence(HERO_PHOTO, 1.18, 1.14, heroFinaleCard.winAspect, {
+      scatterMode: "fromSky",
+    });
+    heroDust.points.scale.setScalar(1.22);
+    heroDust.points.position.set(0, 0.14, 0.08);
+    grp8.add(heroDust.points);
+
+    finaleLanternsRef = createSkyLanternsAscent(48);
+    grp8.add(finaleLanternsRef.group);
+
+    finalePetals = createPetalRainProp(32);
+    grp8.add(finalePetals.group);
+
+    // DIGITAL PHOTO FRAME (after movie finishes)
     grpFrame = new THREE.Group();
     frameSpotCard = mediaPool.createPolaroidCard(ALL_PHOTOS[0], { enableBack: true });
-    frameSpotCard.group.scale.setScalar(1.34);
+    frameSpotCard.group.scale.setScalar(1.28);
     grpFrame.add(frameSpotCard.group);
 
     frameRingCards = ALL_PHOTOS.map((p, idx) => {
       const card = mediaPool.createPolaroidCard(p, { enableBack: false, enableShadow: false });
       card.frontMat.uniforms.uDofMix.value = 0.85;
-      card.group.scale.setScalar(0.76);
+      card.frontMat.uniforms.uDarkTint.value = 0.45;
+      card.group.scale.setScalar(0.72);
       card.group.userData.orbitIdx = idx;
       grpFrame.add(card.group);
       return card;
@@ -413,17 +414,17 @@ export function initCinematicWebGL({
       card.syncUniforms(mediaPool.getEntry(card.photo.id));
     };
     refresh(p01Card);
-    tunnelCards.forEach(refresh);
+    p01Dust?.sampleFromImage(mediaPool.getEntry("p01")?.thumbImg);
+    ch1MainCards.forEach(refresh);
+    ch1BgCards.forEach(refresh);
     stringCards.forEach(refresh);
-    neonCards.forEach(refresh);
-    videoSideCards.forEach(refresh);
-    deskCards.forEach(refresh);
-    splitCards.forEach(refresh);
+    nightCards.forEach(refresh);
+    bestCards.forEach(refresh);
     refresh(heroFinaleCard);
+    heroDust?.sampleFromImage(mediaPool.getEntry(HERO_PHOTO.id)?.thumbImg);
     refresh(frameSpotCard);
     frameRingCards.forEach(refresh);
 
-    // Refresh 66 heart collage tiles & Hero center
     if (heartCollage) {
       const nonHero = ALL_PHOTOS.filter((p) => !p.isHero);
       heartCollage.tiles.forEach((tile, i) => {
@@ -456,23 +457,17 @@ export function initCinematicWebGL({
     bloomPass?.setSize(w, h);
   }
 
-  // Runtime Animation State
+  // Runtime State
   let rafId = 0;
   let movieClockStart = 0;
   let movieElapsedSec = 0;
   let lastTickMs = performance.now();
   let currentSceneId = "";
-  let currentBeatIdx = -1;
-  let chromaPulse = 0;
-  let beatShock = 0;
-
-  // FPS Auto-Degrade Monitor (first 2.0 seconds of real playback)
   let fpsMonitorActive = false;
   let fpsStartMs = 0;
   let fpsFrames = 0;
-  const sceneFpsAccumulator = {}; // { sceneId: { frames, sec } }
+  const sceneFpsAccumulator = {};
 
-  // Frame Mode state (Sec F)
   let frameElapsedMs = 0;
   let framePausedMs = 0;
   let frameCurrentIdx = 0;
@@ -480,8 +475,6 @@ export function initCinematicWebGL({
   let frameCardTime = 0;
   let frameIsFlipped = false;
   let pointerDragRotY = 0;
-
-  // Interactive Pointer drag for paused Digital Photo Frame inspection
   let draggingFrame = false;
   let dragPrevX = 0;
 
@@ -506,31 +499,23 @@ export function initCinematicWebGL({
 
   function resetPostFX() {
     if (!postPass) return;
-    postPass.uniforms.uBurn.value = 0;
-    postPass.uniforms.uHeartIris.value = 1.8;
-    postPass.uniforms.uWhipBlur.value = 0;
-    postPass.uniforms.uFlash.value = 0;
+    postPass.uniforms.uLeak.value = 0;
+    postPass.uniforms.uDreamy.value = 0;
+    postPass.uniforms.uWarmBloom.value = 0;
     postPass.uniforms.uFadeOut.value = 0;
-    postPass.uniforms.uChroma.value = 0;
   }
 
   function updateMovieScene(t, dt, pulse) {
-    const bass = pulse.bass || 0;
-    if (pulse.isDownbeatHit && qualityTier === "high") {
-      chromaPulse = 1.0;
-    }
-    if (pulse.isBeatHit) {
-      beatShock = 1.0;
-    }
-    chromaPulse = Math.max(0, chromaPulse - dt * 5.2);
-    beatShock = Math.max(0, beatShock - dt * 4.5);
+    // Strictly subtle <= 10% bass breath (zero shake, zero rapid strobing!)
+    const gentleBass = Math.min(1, pulse.bass || 0) * 0.1;
 
     const sc = getSceneAtTime(t);
     if (sc.id !== currentSceneId) {
       currentSceneId = sc.id;
       palette.setTarget(sc.palette);
-      const chMeta = CHAPTER_PALETTES[sc.palette];
-      onChapterEnter?.(sc.id, chMeta);
+      onChapterEnter?.(sc.id, CHAPTER_PALETTES[sc.palette]);
+      if (sc.id !== "scene6_best") onScene6Caption?.(null);
+
       if (sc.id === "scene5_video" && videoEl) {
         videoEl.muted = true;
         videoEl.playsInline = true;
@@ -541,370 +526,436 @@ export function initCinematicWebGL({
           videoEl.pause();
         } catch {}
       }
+
+      if (sc.id === "scene8_finale" && VOICE_ENABLED && !voiceStartedInFinale && audio?.playVoiceTrack) {
+        voiceStartedInFinale = true;
+        voicePlayingNow = true;
+        audio.playVoiceTrack("voice.mp3", {
+          onRms: (rms) => {
+            voiceRmsSmooth += (rms - voiceRmsSmooth) * 0.25;
+          },
+          onEnded: () => {
+            voicePlayingNow = false;
+            voiceRmsSmooth = 0;
+          },
+        });
+      }
     }
 
     filmstrip?.setProgress(mapMovieSecToFrame(t), sc.id);
 
-    // Subtle camera shake driven directly by 40-150Hz bass energy
-    const camShake = bass * 0.032;
-    const shakeX = Math.sin(t * 28.0) * camShake;
-    const shakeY = Math.cos(t * 33.0) * camShake * 0.7;
-
     resetPostFX();
-    postPass.uniforms.uChroma.value = qualityTier === "high" ? chromaPulse * (0.65 + bass * 0.6) : 0;
+    skyMat.uniforms.uSpotGlow.value = 0.28 + gentleBass * 0.6;
+    skyMat.uniforms.uSpotPos.value.set(0.5, 0.5);
 
-    // Reset sky glow default
-    skyMat.uniforms.uSpotGlow.value = 0.25 + bass * 0.25;
-    skyMat.uniforms.uSpotPos.value.set(0.5, 0.52);
+    const baseZ = safeDistFor(1.45, 1.85, 0.72, 0.54);
 
-    // ==== SCENE 0: Opening 3D Envelope + Wax Shatter (0.0 -> 1.4s) ====
+    // Subtle 2.5D camera breathing drift (slow, smooth, zero jitter)
+    const camDriftX = Math.sin(t * 0.45) * 0.032;
+    const camDriftY = Math.cos(t * 0.38) * 0.022;
+
+    // ==== SCENE 0: Opening Envelope + Soft Wax Melt -> Glowing Light Portal (0.0 -> 1.9s) ====
     if (sc.id === "opening") {
       showOnlyGroup(grp0);
-      const local = t / 1.4;
-      const crackT = Math.min(1, local / 0.72);
-      const diveT = Math.max(0, (local - 0.5) / 0.5);
+      const local = t; // 0 -> 1.9s
+      const meltT = sineInOut(local / 0.85);
+      const flapT = power2Out((local - 0.12) / 1.15);
+      const glideT = sineInOut((local - 0.55) / 1.35);
 
-      envProp.sealShards.forEach((shard, idx) => {
-        const fly = easeOutCubic(crackT);
-        shard.position.copy(shard.userData.dir).multiplyScalar(fly * 0.55);
-        shard.rotation.z = fly * (idx % 2 === 0 ? 1.8 : -1.8);
-        shard.material.opacity = Math.max(0, 1 - Math.pow(crackT, 2.5));
-        shard.material.transparent = true;
-      });
-      envProp.sealEmblem.scale.setScalar(Math.max(0.01, 1 - crackT));
-      envProp.flapPivot.rotation.x = -easeOutCubic(Math.min(1, local * 1.6)) * 2.55;
+      // Soft wax melting flatten & dissolve (NO shattering shards)
+      envProp.sealMesh.scale.set(1 + meltT * 0.18, Math.max(0.42, 1 - meltT * 0.42), 1);
+      envProp.sealMesh.position.y = -0.04 - meltT * 0.08;
+      envProp.sealMat.opacity = Math.max(0, 1 - meltT * 1.1);
 
-      camera.position.set(shakeX, 0.05 + shakeY, 7.2 - easeOutCubic(diveT) * 7.8);
+      // Slow opening flap revealing gentle warm golden crease + rising gold sparks
+      envProp.flapPivot.rotation.x = -flapT * 2.45;
+      envProp.innerGlowMat.opacity = 0.16 + flapT * 0.46;
+      envProp.innerGlow.scale.setScalar(0.8 + glideT * 0.48);
+      envProp.updateSparks(local / 1.8);
+
+      // Fade paper envelope body gently out in last 0.55s so zero beige block ever covers camera
+      const paperFade = local > 1.35 ? 1 - sineInOut((local - 1.35) / 0.55) : 1;
+      envProp.body.material.transparent = true;
+      envProp.body.material.opacity = paperFade;
+      envProp.flapMat.transparent = true;
+      envProp.flapMat.opacity = paperFade;
+
+      camera.position.set(0, 0.04 * (1 - glideT), baseZ * (1.02 - glideT * 0.34));
       camera.rotation.set(0, 0, 0);
-      postPass.uniforms.uFlash.value = diveT > 0.72 ? ((diveT - 0.72) / 0.28) * 0.62 : 0;
+
+      // Soft warm cream-white glow bloom bridges straight into Scene 1's floating dust
+      postPass.uniforms.uWarmBloom.value = local > 1.1 ? clamp01((local - 1.1) / 0.8) : 0;
     }
 
-    // ==== SCENE 1: 9/9 First Day — Firefly Handwriting + Developing p01 (1.4 -> 4.5s) ====
+    // ==== SCENE 1: 9/9 — GPU Golden Dust Converges Slowly (3s) -> p01 + Handwritten Date (1.9 -> 5.7s) ====
     else if (sc.id === "scene1_sep9") {
       showOnlyGroup(grp1);
-      const local = t - 1.4; // 0 -> 3.1s
-      camera.position.set(shakeX * 0.4, shakeY * 0.4, 5.05);
+      const local = t - 1.9; // 0 -> 3.8s
+      camera.position.set(camDriftX * 0.5, camDriftY * 0.5, baseZ);
       camera.rotation.set(0, 0, 0);
-      skyMat.uniforms.uSpotGlow.value = 0.1 + Math.min(0.65, local * 0.25);
 
-      // Firefly flies in Figure-8 stroke path to trace "2026.09.09" overlay cleanly
-      if (local < 1.35) {
-        const p = local / 1.35;
-        fireflySprite.visible = true;
-        p01Card.group.visible = false;
-        const fx = -1.25 + p * 2.5;
-        const fy = 0.32 + Math.sin(p * Math.PI * 3.0) * 0.28;
-        fireflySprite.position.set(fx, fy, 1.1);
-        fireflySprite.scale.setScalar(0.35 + bass * 0.28);
-        onChapterEnter?.("scene1_stroke", { strokeProgress: p, fx, fy });
-      } else {
-        const devT = (local - 1.35) / 1.75;
-        // Camera Flash as firefly explodes at t = 1.35s
-        postPass.uniforms.uFlash.value = devT < 0.22 ? Math.sin((devT / 0.22) * Math.PI) * 0.58 : 0;
-        fireflySprite.visible = false;
-        p01Card.group.visible = true;
-        p01Card.frontMat.uniforms.uDevelop.value = easeOutCubic(Math.min(1, devT * 1.15));
-        p01Card.frontMat.uniforms.uBend.value = (1 - Math.min(1, devT)) * 0.35;
-        p01Card.group.position.set(0, 0.08, 0.35);
-        p01Card.group.rotation.y = Math.sin(t * 1.2) * 0.08;
-        p01Card.group.rotation.z = -0.04;
-        onChapterEnter?.("scene1_stroke", { strokeProgress: 1.0, fadeOut: Math.max(0, devT * 2.0) });
+      // Bloom tails gently down in first 0.55s cleanly connecting from Envelope
+      if (local < 0.55) {
+        postPass.uniforms.uWarmBloom.value = 1.0 - local / 0.55;
       }
 
-      // Transition 1: Film Burn into Scene 2 (last 0.45s)
-      if (local > 2.65) {
-        postPass.uniforms.uBurn.value = (local - 2.65) / 0.45;
+      const dustGather = clamp01(0.12 + (local / 2.85) * 0.88);
+      p01Dust.mat.uniforms.uProgress.value = dustGather;
+      p01Dust.mat.uniforms.uTime.value = t;
+      p01Dust.mat.uniforms.uPointSize.value = 34.0;
+      const dustOp = local < 1.85 ? 1.0 : Math.max(0.0, 1.0 - (local - 1.85) / 0.7);
+      p01Dust.mat.uniforms.uOpacity.value = dustOp;
+      p01Dust.points.visible = dustOp > 0.01;
+
+      const cardReveal = sineInOut((local - 0.5) / 1.8);
+      p01Card.setOpacity(cardReveal);
+      p01Card.frontMat.uniforms.uDevelop.value = 1.0;
+      p01Card.frontMat.uniforms.uParallax.value.set(Math.sin(t * 0.65) * 0.012, Math.cos(t * 0.52) * 0.01);
+      p01Card.group.scale.setScalar(1.34 + power2Out(local / 3.8) * 0.04);
+      p01Card.group.position.set(0, 0.08, 0);
+      p01Card.group.rotation.set(0, Math.sin(t * 0.4) * 0.025, 0);
+
+      // Handwritten "2026.09.09" draws cleanly below photo over 0.25 -> 2.3s
+      const strokeP = sineInOut((local - 0.25) / 2.0);
+      const fadeDate = local > 3.25 ? sineInOut((local - 3.25) / 0.55) : 0;
+      onChapterEnter?.("scene1_stroke", { strokeProgress: strokeP, fadeOut: fadeDate });
+
+      // Cross-dissolve + gentle Light Leak at end of Scene 1
+      if (local > 3.0) {
+        postPass.uniforms.uLeak.value = clamp01((local - 3.0) / 0.8);
+        postPass.uniforms.uLeakSide.value = 1;
       }
     }
 
-    // ==== SCENE 2: Sept — 3D Photo Tunnel + 0.8s Slow-Mo Hero p14 (4.5 -> 9.6s) ====
+    // ==== SCENE 2: 九月 — Centered Main Polaroid (~70%) + 3 Distant Dark Blurred Cards (5.7 -> 11.4s) ====
     else if (sc.id === "scene2_sep") {
       showOnlyGroup(grp2);
-      const local = t - 4.5; // 0 -> 5.1s
-      // Nonlinear Z traversal with 0.8s slow-motion dwell cleanly around p14 (~idx 5 @ z = -11.75)
-      let camZ = 2.6;
-      if (local < 2.6) {
-        camZ = 2.6 - (local / 2.6) * 12.1; // glide down to Z = -9.5
-      } else if (local < 3.6) {
-        // 0.8-1.0s slow-motion focus around p14 (Z = -9.5 -> -10.1)
-        camZ = -9.5 - ((local - 2.6) / 1.0) * 0.65;
-      } else {
-        camZ = -10.15 - ((local - 3.6) / 1.5) * 4.8;
+      const local = t - 5.7; // 0 -> 5.7s
+      camera.position.set(camDriftX * 0.6, camDriftY * 0.6, baseZ);
+      camera.rotation.set(0, 0, 0);
+
+      if (local < 0.45) {
+        postPass.uniforms.uLeak.value = 1.0 - local / 0.45;
+        postPass.uniforms.uLeakSide.value = 1;
       }
 
-      camera.position.set(Math.sin(t * 0.7) * 0.16 + shakeX, Math.cos(t * 0.9) * 0.12 + shakeY, camZ);
-      camera.rotation.set(0, 0, Math.sin(t * 0.5) * 0.06);
-
-      tunnelCards.forEach((c) => {
-        const dz = Math.abs(c.group.position.z - camZ);
-        const isDistant = dz > 4.8;
-        c.frontMat.uniforms.uDofMix.value = isDistant ? Math.min(0.95, (dz - 4.8) * 0.25) : 0.0;
-        c.frontMat.uniforms.uBend.value = 0.25 + bass * 0.25;
-        c.frontMat.uniforms.uTime.value = t;
-        c.frontMat.uniforms.uRimGlow.value = c.group.userData.isHeroSpot && local >= 2.5 && local <= 3.7 ? 1.0 : 0.15;
-        c.group.rotation.y += dt * (c.group.userData.isHeroSpot && local >= 2.5 && local <= 3.7 ? 0.08 : 0.42);
+      // Background blurred dark cards drift super slowly in soft bokeh depth
+      ch1BgCards.forEach((bg, idx) => {
+        const sign = idx % 2 === 0 ? 1 : -1;
+        bg.group.position.x = bg.group.userData.baseX + Math.sin(t * 0.25 + idx * 1.4) * 0.14 * sign;
+        bg.group.position.y = bg.group.userData.baseY + Math.cos(t * 0.22 + idx) * 0.10;
       });
 
-      // Transition 2: Whip Pan Radial Blur into Scene 3 (last 0.42s)
-      if (local > 4.68) {
-        const tr = (local - 4.68) / 0.42;
-        postPass.uniforms.uWhipBlur.value = Math.sin(tr * Math.PI);
-        camera.rotation.y = tr * 0.55;
+      // 3 main photos: each visible >= 1.9s cleanly centered in 25%-85% vertical safe band
+      const slotDur = 1.9;
+      ch1MainCards.forEach((c, idx) => {
+        const sStart = idx * slotDur;
+        const sEnd = (idx + 1) * slotDur;
+        const op = slotOpacityEnvelope(local, sStart, sEnd, 0.65);
+        c.group.visible = op > 0.01;
+        if (!c.group.visible) return;
+        const cardAge = clamp01((local - sStart) / slotDur);
+        c.setOpacity(op);
+        c.group.position.set(0, -0.06, 0.15 + idx * 0.01);
+        c.group.rotation.set(0, Math.sin(t * 0.45 + idx) * 0.03, (idx - 1) * 0.02);
+        c.group.scale.setScalar(1.22 + power2Out(cardAge) * 0.045);
+        c.frontMat.uniforms.uParallax.value.set(Math.sin(t * 0.6 + idx) * 0.014, Math.cos(t * 0.48 + idx) * 0.01);
+      });
+
+      // Soft warm light leak bursts gently on swap points ~1.9s & ~3.8s & ~5.2s
+      const leak1 = Math.max(0, 1 - Math.abs(local - 1.9) / 0.45);
+      const leak2 = Math.max(0, 1 - Math.abs(local - 3.8) / 0.45);
+      const leakOut = local > 5.0 ? clamp01((local - 5.0) / 0.7) : 0;
+      const peakLeak = Math.max(leak1 * 0.75, leak2 * 0.75, leakOut);
+      if (peakLeak > 0.01) {
+        postPass.uniforms.uLeak.value = Math.max(postPass.uniforms.uLeak.value, peakLeak);
+        postPass.uniforms.uLeakSide.value = local > 2.8 ? -1 : 1;
       }
     }
 
-    // ==== SCENE 3: Oct — Golden Hour Catenary String Lights & Clothespin Wind (9.6 -> 14.7s) ====
+    // ==== SCENE 3: 十月 — Warm Fairy String Lights & Slow Horizontal Glide (11.4 -> 17.1s) ====
     else if (sc.id === "scene3_oct") {
       showOnlyGroup(grp3);
-      const local = t - 9.6; // 0 -> 5.1s
-      const panProgress = Math.min(1, local / 4.2);
-      const camX = -3.8 + panProgress * 7.6;
+      const local = t - 11.4; // 0 -> 5.7s
+      // Gently glide between 3 hero centers (-1.68 -> 0.0 -> +1.68) with soft plateau stops
+      let camX = 0;
+      if (local < 1.9) {
+        camX = -1.68;
+      } else if (local < 2.85) {
+        camX = -1.68 + sineInOut((local - 1.9) / 0.95) * 1.68;
+      } else if (local < 3.8) {
+        camX = 0;
+      } else if (local < 4.75) {
+        camX = sineInOut((local - 3.8) / 0.95) * 1.68;
+      } else {
+        camX = 1.68;
+      }
 
-      camera.position.set(camX + shakeX, 0.2 + shakeY, 3.85);
-      camera.rotation.set(0, -Math.cos(panProgress * Math.PI) * 0.08, 0);
+      camera.position.set(camX, 0.06 + camDriftY * 0.4, baseZ * 0.98);
+      camera.rotation.set(0, 0, 0);
 
-      // Bulbs flash brightly near camera center on every beat
       stringProp.bulbs.forEach((b) => {
         const nearCam = Math.max(0, 1 - Math.abs(b.basePos.x - camX) * 0.45);
-        const flashGain = nearCam * (0.4 + bass * 1.4 + beatShock * 0.9);
-        b.mat.color.setRGB(1.0 + flashGain * 0.5, 0.8 + flashGain * 0.35, 0.42 + flashGain * 0.2);
-        b.mesh.scale.setScalar(1.0 + flashGain * 0.35);
+        const gain = 0.85 + nearCam * (0.28 + gentleBass * 0.8);
+        b.mat.color.setRGB(1.0 * gain, 0.86 * gain, 0.68 * gain);
+        b.haloMat.opacity = 0.22 + nearCam * 0.34;
       });
 
-      const windFlyT = local > 4.1 ? easeOutCubic((local - 4.1) / 1.0) : 0;
+      const glowOut = local > 4.95 ? sineInOut((local - 4.95) / 0.75) : 0;
       stringCards.forEach((c) => {
         const dist = Math.abs(c.group.userData.anchor.x - camX);
-        const nearBoost = dist < 1.3 ? 1.0 : 0.0;
-        const sway = Math.sin(t * 2.5 + c.group.userData.swayOffset) * (0.08 + beatShock * nearBoost * 0.22);
-
-        if (windFlyT > 0) {
-          c.group.position.copy(c.group.userData.anchor)
-            .add(new THREE.Vector3(0, -0.82, 0.02))
-            .addScaledVector(c.group.userData.blowVel, windFlyT);
-          c.group.rotation.z = windFlyT * 0.9;
-          c.frontMat.uniforms.uDissolve.value = Math.max(0, (windFlyT - 0.35) * 1.55);
-          c.frontMat.uniforms.uFlutter.value = 0.65;
-        } else {
-          c.group.position.copy(c.group.userData.anchor).add(new THREE.Vector3(0, -0.82, 0.02));
-          c.group.rotation.z = sway;
-          c.group.rotation.y = Math.sin(t * 1.6 + c.group.userData.swayOffset) * 0.14;
-          c.frontMat.uniforms.uFlutter.value = 0.22 + beatShock * nearBoost * 0.35;
-          c.frontMat.uniforms.uDissolve.value = 0;
-        }
-        c.frontMat.uniforms.uTime.value = t;
+        const focus = Math.max(0, 1 - dist * 0.62);
+        const sway = Math.sin(t * 1.25 + c.group.userData.swayOffset) * 0.032;
+        c.group.position.copy(c.group.userData.anchor).add(new THREE.Vector3(0, -0.78, focus * 0.14));
+        c.group.rotation.set(0, Math.sin(t * 0.65 + c.group.userData.swayOffset) * 0.035, sway);
+        c.group.scale.setScalar(1.12 + focus * 0.09);
+        c.frontMat.uniforms.uRimGlow.value = focus * 0.32;
+        c.frontMat.uniforms.uMelt.value = 0;
+        c.frontMat.uniforms.uParallax.value.set(Math.sin(t * 0.55) * 0.011, Math.cos(t * 0.45) * 0.008);
+        c.setOpacity(Math.max(0.72, 1 - glowOut * 0.28));
       });
+
+      if (glowOut > 0.01) {
+        postPass.uniforms.uDreamy.value = glowOut;
+      }
     }
 
-    // ==== SCENE 4: Nov Night — Neon Ferris Wheel Low-Angle & Diagonal Rain (14.7 -> 18.8s) ====
+    // ==== SCENE 4: 十一月的夜 — Warm Bokeh Night + Slow Light Snow + 4 Clean Cards (17.1 -> 24.5s) ====
     else if (sc.id === "scene4_nov") {
       showOnlyGroup(grp4);
-      const local = t - 14.7; // 0 -> 4.1s
-      camera.position.set(shakeX * 0.5, -1.65 + shakeY, 8.35);
-      camera.lookAt(0, 0.25, -0.4);
-      camera.rotation.z = 0.08; // Low upward tilted cinematic frame
+      const local = t - 17.1; // 0 -> 7.4s
+      camera.position.set(camDriftX * 0.5, camDriftY * 0.5, baseZ);
+      camera.rotation.set(0, 0, 0);
 
-      const wheelRot = local * 0.72;
-      neonProp.group.rotation.z = wheelRot;
-      // Beat-synced Neon Rim Bloom pulse (>1.02 triggers selective bloom)
-      neonProp.ringMat.color.setRGB(1.05 + bass * 0.95, 0.3 + bass * 0.35, 0.78 + bass * 0.65);
+      if (local < 0.6) {
+        postPass.uniforms.uDreamy.value = 1.0 - local / 0.6;
+      }
 
-      neonCards.forEach((c) => {
-        const theta = c.group.userData.wheelAngle;
-        c.group.position.set(Math.cos(theta) * 1.3, Math.sin(theta) * 1.3, 0.08);
-        // Keep photos upright like carousel gondolas
-        c.group.rotation.z = -wheelRot;
-        c.frontMat.uniforms.uBend.value = 0.18 + bass * 0.12;
+      nightProp.update(dt, t, pulse.bass || 0);
+
+      // 4 photos fade cleanly in -> hold >= 1.85s -> fade cleanly out
+      const slotDur = 1.85;
+      nightCards.forEach((c, idx) => {
+        const sStart = idx * slotDur;
+        const sEnd = (idx + 1) * slotDur;
+        const op = slotOpacityEnvelope(local, sStart, sEnd, 0.65);
+        c.group.visible = op > 0.01;
+        if (!c.group.visible) return;
+        const age = clamp01((local - sStart) / slotDur);
+        c.setOpacity(op);
+        c.group.position.set(0, -0.05, 0.12 + idx * 0.01);
+        c.group.scale.setScalar(1.22 + power2Out(age) * 0.045);
+        c.frontMat.uniforms.uRimGlow.value = (0.55 + gentleBass * 0.9) * op;
+        c.frontMat.uniforms.uParallax.value.set(Math.sin(t * 0.58 + idx) * 0.012, Math.cos(t * 0.44 + idx) * 0.009);
       });
 
-      // Transition 4: Heart Iris Mask close into Scene 5 (last 0.45s)
-      if (local > 3.65) {
-        const irisT = (local - 3.65) / 0.45;
-        postPass.uniforms.uHeartIris.value = Math.max(0.02, 1.65 * (1 - irisT));
+      // Warm cream bloom expansion transition into Scene 5 Video
+      if (local > 6.55) {
+        postPass.uniforms.uWarmBloom.value = clamp01((local - 6.55) / 0.85);
       }
     }
 
-    // ==== SCENE 5: 19/11 Video — Cinema Projector Screen + Dust Volumetric Beam (18.8 -> 22.9s) ====
+    // ==== SCENE 5: Video 19/11 — Clean Warm Centered Polaroid Video (24.5 -> 28.3s) ====
     else if (sc.id === "scene5_video") {
       showOnlyGroup(grp5);
-      const local = t - 18.8; // 0 -> 4.1s
-      // Heart Iris opens cleanly in first 0.35s
-      if (local < 0.35) {
-        postPass.uniforms.uHeartIris.value = 0.02 + (local / 0.35) * 1.65;
-      }
-
-      // Subtle authentic 35mm projector jitter on frame
-      const jitterX = (Math.sin(t * 52.0) * 0.008) + shakeX * 0.3;
-      const jitterY = (Math.cos(t * 47.0) * 0.011) + shakeY * 0.3;
-      camera.position.set(jitterX, jitterY, 5.95 - (local / 4.1) * 0.45);
+      const local = t - 24.5; // 0 -> 3.8s
+      camera.position.set(camDriftX * 0.35, camDriftY * 0.35, baseZ);
       camera.rotation.set(0, 0, 0);
 
-      projectorRig.beamMat.uniforms.uTime.value = t;
-      projectorRig.beamMat.uniforms.uBass.value = bass;
-      if (videoEl?.readyState >= 2) projectorRig.videoTex.needsUpdate = true;
+      if (local < 0.55) {
+        postPass.uniforms.uWarmBloom.value = 1.0 - local / 0.55;
+      }
 
-      videoSideCards.forEach((c, idx) => {
-        c.group.position.y = (idx === 0 ? 0.65 : -0.7) + Math.sin(t * 1.4 + idx * 2.0) * 0.14;
-        c.frontMat.uniforms.uDofMix.value = 0.65;
-        c.setOpacity(0.58);
-      });
+      if (videoEl?.readyState >= 2) videoProp.videoTex.needsUpdate = true;
+      const enterOp = 0.45 + 0.55 * sineInOut(local / 0.55);
+      const meltOut = local > 2.8 ? sineInOut((local - 2.8) / 1.0) * 0.55 : 0;
+      videoProp.videoMat.uniforms.uOpacity.value = enterOp * (1 - meltOut);
+      videoProp.videoMat.uniforms.uMelt.value = meltOut;
+      videoProp.videoMat.uniforms.uParallax.value.set(Math.sin(t * 0.5) * 0.008, Math.cos(t * 0.4) * 0.006);
+      videoProp.group.scale.setScalar(1.34 + power2Out(local / 3.8) * 0.04);
 
-      // Transition 5: Camera Flash & Flare into Scene 6 (last 0.4s)
-      if (local > 3.7) {
-        postPass.uniforms.uFlash.value = ((local - 3.7) / 0.4) * 0.62;
+      if (local > 2.8) {
+        postPass.uniforms.uDreamy.value = clamp01((local - 2.8) / 1.0);
       }
     }
 
-    // ==== SCENE 6: Best Moments — Wood Desk Drop + Beat Split-Screen (22.9 -> 28.0s) ====
+    // ==== SCENE 6: 最美的時刻 — Full-Frame 2.5D Slow Zoom + Falling Petals + Crisp Bilingual Caption (28.3 -> 32.1s) ====
     else if (sc.id === "scene6_best") {
       showOnlyGroup(grp6);
-      const local = t - 22.9; // 0 -> 5.1s
-      camera.position.set(shakeX * 0.4, shakeY * 0.4, 5.4);
+      const local = t - 28.3; // 0 -> 3.8s
+      // Slightly closer camera so borderless 2.5D photo fills ~88% width inside 22%..78% height
+      const zoomDist = safeDistFor(1.62, 1.9, 0.88, 0.58);
+      camera.position.set(camDriftX * 0.4, camDriftY * 0.4, zoomDist);
       camera.rotation.set(0, 0, 0);
 
-      if (local < 3.25) {
-        deskMesh.visible = true;
-        splitCards.forEach((s) => (s.group.visible = false));
-        deskCards.forEach((c, idx) => {
-          c.group.visible = true;
-          const dropStart = idx * 0.45;
-          const dropProgress = Math.max(0, Math.min(1, (local - dropStart) / 0.72));
-          const lay = c.group.userData.dropLayout;
-          const heightZ = (1 - easeOutBounce(dropProgress)) * 3.4 + lay.z;
-          c.group.position.set(lay.x, lay.y, heightZ);
-          c.group.rotation.set(0, 0, lay.r * easeOutCubic(dropProgress));
-          c.frontMat.uniforms.uCurl.value = 0;
-          c.setOpacity(dropProgress > 0.01 ? 1 : 0);
-        });
-      } else {
-        // Fast Beat-Synced Split-Screen Cut Showcase (2 frames -> 3 frames)
-        deskMesh.visible = false;
-        deskCards.forEach((c) => (c.group.visible = false));
-        const splitLocal = local - 3.25;
-        const beatStep = Math.floor(splitLocal / 0.55); // cycles cuts every ~0.55s beat
-        const showCount = beatStep >= 1 ? 3 : 2;
-        const zoomIn = 1.0 + (splitLocal % 0.55) * 0.22;
+      if (local < 0.55) {
+        postPass.uniforms.uDreamy.value = 1.0 - local / 0.55;
+      }
 
-        const positions2 = [[-0.48, 0.25], [0.48, -0.25]];
-        const positions3 = [[-0.48, 0.56], [0.48, 0.12], [-0.08, -0.78]];
-        const coords = showCount === 3 ? positions3 : positions2;
+      bestPetals.update(dt, t, 1.0);
 
-        splitCards.forEach((c, idx) => {
-          c.group.visible = idx < showCount;
-          if (!c.group.visible) return;
-          const pick = ALL_PHOTOS[(beatStep * 3 + idx * 5) % ALL_PHOTOS.length];
-          c.syncUniforms(mediaPool.getEntry(pick.id));
-          c.group.position.set(coords[idx][0], coords[idx][1], 0.5);
-          c.group.rotation.set(0, 0, (idx % 2 === 0 ? -1 : 1) * 0.06);
-          c.group.scale.setScalar((showCount === 3 ? 0.84 : 0.92) * zoomIn);
-          // Transition 6: 3D Page-Curl on last 0.45s into Climax!
-          c.frontMat.uniforms.uCurl.value = local > 4.65 ? (local - 4.65) / 0.45 : 0;
-        });
+      const slotDur = 1.9;
+      let activePhoto = null;
+      bestCards.forEach((c, idx) => {
+        const sStart = idx * slotDur;
+        const sEnd = (idx + 1) * slotDur;
+        const op = slotOpacityEnvelope(local, sStart, sEnd, 0.65);
+        c.group.visible = op > 0.01;
+        if (!c.group.visible) return;
+        const age = clamp01((local - sStart) / slotDur);
+        if (local >= sStart && local < sEnd + 0.15) activePhoto = c.photo;
+        c.setOpacity(op);
+        c.group.position.set(0, 0.04, 0.05 + idx * 0.02);
+        c.group.scale.setScalar(1.42 + sineInOut(age) * 0.09);
+        c.frontMat.uniforms.uParallax.value.set(Math.sin(t * 0.72 + idx) * 0.018, Math.cos(t * 0.55 + idx) * 0.012);
+      });
+      onScene6Caption?.(activePhoto || bestCards[0].photo);
+
+      if (local > 3.1) {
+        postPass.uniforms.uLeak.value = clamp01((local - 3.1) / 0.7);
+        postPass.uniforms.uLeakSide.value = -1;
       }
     }
 
-    // ==== SCENE 7: Climax 100 Days — 66-Tile Solid Heart + 360 Gold Foil Spin + 100 Explosion (28.0 -> 33.2s) ====
+    // ==== SCENE 7: Climax 100 天 — 66 Real Photos Heart w/ Soft Glowing Rim -> 100 Rising Sky Lanterns (32.1 -> 36.1s) ====
     else if (sc.id === "scene7_climax") {
       showOnlyGroup(grp7);
-      const local = t - 28.0; // 0 -> 5.2s
-      camera.position.set(shakeX * 0.6, shakeY * 0.6, 8.4);
+      const local = t - 32.1; // 0 -> 4.0s
+      const climaxDist = safeDistFor(3.2, 3.2, 0.88, 0.62);
+      camera.position.set(camDriftX * 0.35, camDriftY * 0.35, climaxDist);
       camera.rotation.set(0, 0, 0);
 
-      const heartScale = 1 + bass * 0.075;
+      if (local < 0.45) {
+        postPass.uniforms.uLeak.value = 1.0 - local / 0.45;
+        postPass.uniforms.uLeakSide.value = -1;
+      }
 
-      if (local < 1.2) {
-        // Swirl tiles from spiral orbit into Dense Solid 66-Tile Heart
-        const p = easeOutCubic(local / 1.2);
+      const breathScale = 1 + gentleBass * 0.55; // max +5.5% gentle pulse
+
+      if (local < 2.0) {
+        // Phase A (0 -> 2.0s): Photos drift gracefully into Dense Heart with glowing edge halo
+        const assembleT = clamp01(0.28 + 0.72 * sineInOut(local / 1.05));
         heartCollage.group.visible = true;
-        heartCollage.group.rotation.y = 0;
-        heartCollage.group.scale.setScalar(heartScale);
+        heartCollage.group.scale.setScalar(breathScale);
         heartCollage.tiles.forEach((tile) => {
-          const tgt = tile.userData.target;
-          const ang = tile.userData.startAngle + (1 - p) * 5.0;
-          const rad = (1 - p) * 2.5;
-          tile.position.set(
-            tgt.x + Math.cos(ang) * rad,
-            tgt.y + Math.sin(ang) * rad,
-            tgt.z + (1 - p) * 1.4
-          );
-          tile.material.opacity = Math.min(1, p * 1.4);
+          tile.position.lerpVectors(tile.userData.scatter, tile.userData.target, assembleT);
+          tile.material.opacity = clamp01(assembleT * 1.25);
         });
-        gold100Plane.mat.opacity = 0;
-        hundredHearts.group.visible = false;
-        onClimaxUi?.({ count: Math.round(91 + p * 9), showHappyText: false });
-      } else if (local < 3.1) {
-        // Rotate Full Dense Heart 360 deg revealing Gold Foil "100" Reverse!
-        const spinT = (local - 1.2) / 1.9;
-        heartCollage.group.visible = true;
-        heartCollage.tiles.forEach((tile) => {
-          tile.position.copy(tile.userData.target);
-          tile.material.opacity = 1;
-        });
-        heartCollage.group.rotation.y = spinT * Math.PI * 2;
-        heartCollage.group.scale.setScalar(heartScale);
-        gold100Plane.mat.opacity = 0;
-        hundredHearts.group.visible = false;
-        onClimaxUi?.({ count: 100, showHappyText: false });
+        heartCollage.heroFront.material.opacity = clamp01(assembleT * 1.25);
+        heartCollage.rimHaloMat.opacity = clamp01(assembleT) * (0.62 + gentleBass * 2.2);
+
+        skyLanterns.group.visible = false;
+        onClimaxUi?.({ count: Math.max(1, Math.round(power2Out(local / 2.0) * 72)), showHandwriting: false, writeProgress: 0 });
       } else {
-        // Heart Shatters into 100 Luminous Hearts + Fast Counter 1->100 + Gold Foil 3D "100" + Bottom Labels
-        const burstT = (local - 3.1) / 2.1;
-        heartCollage.group.visible = false;
-        hundredHearts.group.visible = true;
-        hundredHearts.sprites.forEach((sp, i) => {
-          const flyT = Math.min(1, burstT * 1.25);
-          sp.position.copy(sp.userData.vel).multiplyScalar(flyT * 1.85);
-          sp.material.opacity = burstT < 0.8 ? 0.96 : (1 - burstT) * 4.8;
+        // Phase B (2.0 -> 4.0s): Heart dissolves smoothly into 100 glowing paper sky lanterns floating skyward + "100" ink script
+        const riseT = clamp01((local - 2.0) / 2.0);
+        const fadeHeart = 1 - sineInOut(riseT / 0.45);
+        heartCollage.group.visible = fadeHeart > 0.01;
+        if (heartCollage.group.visible) {
+          heartCollage.tiles.forEach((tile) => (tile.material.opacity = fadeHeart));
+          heartCollage.heroFront.material.opacity = fadeHeart;
+          heartCollage.rimHaloMat.opacity = fadeHeart * 0.7;
+        }
+
+        skyLanterns.group.visible = true;
+        skyLanterns.lanterns.forEach((sp) => {
+          const u = sp.userData;
+          const p = clamp01((riseT - u.delay) / 0.85);
+          const ease = power2Out(p);
+          sp.position.set(
+            u.startPos.x + u.driftX * ease + Math.sin(t * 1.2 + u.swayPhase) * 0.08 * ease,
+            u.startPos.y + ease * u.riseSpeed,
+            u.startPos.z + ease * u.depthDrift
+          );
+          sp.material.opacity = Math.min(0.95, p * 2.4);
+          const scFac = u.baseScale * (1 - ease * 0.25);
+          sp.scale.set(scFac, scFac * 1.32, 1);
         });
-        gold100Plane.mat.opacity = easeOutCubic(Math.min(1, burstT * 2.2));
-        gold100Plane.mesh.scale.setScalar(1.36 + bass * 0.16);
-        const fastCount = Math.min(100, Math.max(1, Math.round(easeOutCubic(Math.min(1, burstT * 2.2)) * 100)));
-        onClimaxUi?.({ count: fastCount, showHappyText: burstT > 0.35 });
+
+        const dayCounter = Math.min(100, Math.round(72 + power2Out(riseT * 1.35) * 28));
+        const write100Progress = sineInOut((riseT - 0.05) / 0.6);
+        onClimaxUi?.({
+          count: dayCounter,
+          showHandwriting: true,
+          writeProgress: write100Progress,
+          showSubtitles: riseT > 0.35,
+        });
       }
     }
 
-    // ==== SCENE 8: Finale — 100 Hearts Converge into Hero p16 Chemical Develop + Handwriting (33.2 -> 39.2s) ====
+    // ==== SCENE 8: Finale — Lanterns Rise Into Stars + Dust Gathers Hero p16 + Petals + Voice (36.1 -> 39.8s) ====
     else if (sc.id === "scene8_finale") {
       showOnlyGroup(grp8);
-      const local = t - 33.2; // 0 -> 6.0s
-      camera.position.set(shakeX * 0.3, shakeY * 0.3, 4.9);
+      const local = t - 36.1; // 0 -> 3.7s (+ voice duration if playing)
+      camera.position.set(camDriftX * 0.3, camDriftY * 0.3, baseZ);
       camera.rotation.set(0, 0, 0);
-      skyMat.uniforms.uSpotGlow.value = 0.55 - Math.min(0.42, local * 0.08);
-      skyMat.uniforms.uSpotPos.value.set(0.5, 0.58);
 
-      heroFinaleCard.group.visible = true;
-      heroFinaleCard.frontMat.uniforms.uDevelop.value = easeOutCubic(Math.min(1, local / 1.8));
-      heroFinaleCard.group.scale.setScalar(1.32);
-      heroFinaleCard.group.position.set(0, 0.48, 0.15);
-      heroFinaleCard.group.rotation.y = Math.sin(t * 0.8) * 0.06;
-      heroFinaleCard.group.rotation.z = 0.02;
+      // Sky lanterns float higher and fade delicately into warm background stars
+      finaleLanternsRef.lanterns.forEach((sp, i) => {
+        const u = sp.userData;
+        const starLift = 2.0 + local * 0.85;
+        sp.position.set(
+          u.startPos.x * 1.25 + u.driftX * 1.15,
+          u.startPos.y + starLift,
+          -2.4 - (i % 5) * 0.45
+        );
+        const fadeStar = Math.max(0.08, 0.72 - local * 0.14);
+        sp.material.opacity = fadeStar;
+        const tiny = u.baseScale * 0.42;
+        sp.scale.set(tiny, tiny * 1.32, 1);
+      });
+
+      finalePetals.update(dt, t, 0.9);
+
+      // Golden dust descends smoothly and converges into Hero p16 (NO buggy black swirl!)
+      const dustConverge = clamp01(0.22 + 0.78 * sineInOut(local / 1.45));
+      heroDust.mat.uniforms.uProgress.value = dustConverge;
+      heroDust.mat.uniforms.uTime.value = t;
+      heroDust.mat.uniforms.uPointSize.value = 36.0;
+      const hDustOp = local < 1.1 ? 1.0 : Math.max(0.0, 1.0 - (local - 1.1) / 0.85);
+      heroDust.mat.uniforms.uOpacity.value = hDustOp;
+      heroDust.points.visible = hDustOp > 0.01;
+
+      const heroReveal = sineInOut((local - 0.25) / 1.35);
+      heroFinaleCard.setOpacity(heroReveal);
+      heroFinaleCard.frontMat.uniforms.uDevelop.value = 1.0; // Strictly solid crisp reveal -> zero black swirl!
+      heroFinaleCard.frontMat.uniforms.uParallax.value.set(Math.sin(t * 0.45) * 0.01, Math.cos(t * 0.4) * 0.008);
+
+      // Warm aura around hero breathes softly with voice RMS (or gentle 10% bass breath)
+      const voicePulse = voicePlayingNow ? Math.min(1, voiceRmsSmooth * 1.4) : gentleBass * 3.5;
+      heroFinaleCard.frontMat.uniforms.uRimGlow.value = (0.42 + voicePulse * 0.75) * heroReveal;
+      skyMat.uniforms.uSpotGlow.value = 0.25 + voicePulse * 0.35;
+
+      heroFinaleCard.group.position.set(0, 0.18, 0.05);
+      heroFinaleCard.group.scale.setScalar(1.22 + Math.min(0.04, local * 0.01));
+      heroFinaleCard.group.rotation.set(0, Math.sin(t * 0.35) * 0.02, 0.01);
 
       onFinaleUi?.({
         show: true,
-        writeProgress: Math.max(0, Math.min(1, (local - 1.0) / 2.4)),
-        heartBeatScale: 1 + bass * 0.22,
+        writeProgress: sineInOut((local - 0.8) / 2.0),
+        heartBeatScale: 1 + gentleBass * 0.85,
       });
 
-      // Dim edges gently in final second before entering 3D Frame Mode
-      if (local > 4.9) {
-        postPass.uniforms.uFadeOut.value = ((local - 4.9) / 1.1) * 0.65;
+      if (!voicePlayingNow && local > 3.0) {
+        postPass.uniforms.uFadeOut.value = sineInOut((local - 3.0) / 0.7);
       }
     }
   }
 
-  /** Autonomous WebGL Digital Photo Frame Mode (Sec F spec) */
+  /** Autonomous WebGL Digital Photo Frame Mode */
   function updateFrameMode(dtMs, pulse) {
     showOnlyGroup(grpFrame);
     resetPostFX();
     const dt = dtMs / 1000;
-    const bass = pulse.bass || 0;
+    const gentleBass = Math.min(1, pulse.bass || 0) * 0.1;
 
     if (framePausedMs > 0) {
       framePausedMs = Math.max(0, framePausedMs - dtMs);
     } else {
       frameElapsedMs += dtMs;
       frameCardTime += dt;
-      frameOrbitAngle += dt * (Math.PI * 2 / 40); // 1 rev / 40s
+      frameOrbitAngle += dt * ((Math.PI * 2) / 48);
 
-      // Cycle: 0..3.6s Front Ken Burns zoom -> 3.6..7.0s Flipped 180deg Postcard Back -> next photo
       if (frameCardTime >= 7.0) {
         frameCardTime = 0;
         frameCurrentIdx = (frameCurrentIdx + 1) % ALL_PHOTOS.length;
@@ -917,35 +968,30 @@ export function initCinematicWebGL({
     const activePhoto = ALL_PHOTOS[frameCurrentIdx];
     const activeEntry = mediaPool.getEntry(activePhoto.id);
     if (activeEntry) frameSpotCard.syncUniforms(activeEntry);
-
-    // Sync canvas backdrop palette to the active photo's chapter color!
     palette.setTarget(activePhoto.chapter || "climax");
 
-    // Foreground sharp spotlight card: gentle Ken Burns front zoom + smooth 180° flip to postcard back
     const targetRotY = (frameIsFlipped ? Math.PI : 0) + pointerDragRotY;
-    frameSpotCard.group.rotation.y += (targetRotY - frameSpotCard.group.rotation.y) * Math.min(1, dt * 6.5);
-    const kenBurnsZoom = frameIsFlipped ? 1.0 : 1.0 + Math.min(0.08, frameCardTime * 0.022);
-    frameSpotCard.group.scale.setScalar(1.34 * kenBurnsZoom);
-    frameSpotCard.group.position.set(0, 0.05, 0.45);
+    frameSpotCard.group.rotation.y += (targetRotY - frameSpotCard.group.rotation.y) * Math.min(1, dt * 5.0);
+    const kenBurnsZoom = frameIsFlipped ? 1.0 : 1.0 + Math.min(0.06, frameCardTime * 0.016);
+    frameSpotCard.group.scale.setScalar(1.26 * kenBurnsZoom);
+    frameSpotCard.group.position.set(0, 0.04, 0.35);
     frameSpotCard.frontMat.uniforms.uDofMix.value = 0.0;
     frameSpotCard.frontMat.uniforms.uDevelop.value = 1.0;
 
-    // 25 Distant DOF-blurred orbit Polaroids revolving in background depth
     const total = frameRingCards.length;
     for (let i = 0; i < total; i++) {
       const c = frameRingCards[i];
       const theta = (i / total) * Math.PI * 2 + frameOrbitAngle;
-      const radius = 1.9;
-      const rx = Math.sin(theta) * radius;
+      const rx = Math.sin(theta) * 1.9;
       const rz = -3.4 + Math.cos(theta) * 1.8;
-      const ry = Math.sin(theta * 2.0) * 1.65 + (i % 2 === 0 ? 0.65 : -0.65);
+      const ry = Math.sin(theta * 2.0) * 1.5 + (i % 2 === 0 ? 0.55 : -0.55);
       c.group.position.set(rx, ry, rz);
-      c.group.rotation.y = Math.sin(theta + frameOrbitAngle) * 0.35;
-      c.frontMat.uniforms.uDofMix.value = 0.85;
-      c.setOpacity(rz < -3.8 ? 0.45 : 0.72);
+      c.group.rotation.y = Math.sin(theta + frameOrbitAngle) * 0.28;
+      c.frontMat.uniforms.uDofMix.value = 0.9;
+      c.setOpacity(rz < -3.8 ? 0.34 : 0.56);
     }
 
-    camera.position.set(Math.sin(frameOrbitAngle * 0.5) * 0.15, 0, 4.95 - bass * 0.06);
+    camera.position.set(Math.sin(frameOrbitAngle * 0.5) * 0.12, 0, safeDistFor(1.45, 1.85, 0.72, 0.54) * (1 - gentleBass * 0.12));
     camera.rotation.set(0, 0, 0);
 
     onFrameModeUi?.({
@@ -971,7 +1017,6 @@ export function initCinematicWebGL({
     const dt = dtMs / 1000;
     lastTickMs = now;
 
-    // First-2-second FPS Guardrail (Mục A)
     if (fpsMonitorActive && overrideTime === null) {
       fpsFrames++;
       const elapsedMon = (now - fpsStartMs) / 1000;
@@ -986,7 +1031,7 @@ export function initCinematicWebGL({
         if (measuredFps < 45 && qualityTier === "high") {
           qualityTier = "medium";
           particles.setActiveFraction(0.5);
-          if (bloomPass) bloomPass.strength *= 0.5;
+          if (bloomPass) bloomPass.strength *= 0.6;
           handleResize();
         }
       }
@@ -996,9 +1041,8 @@ export function initCinematicWebGL({
       movieElapsedSec = overrideTime !== null ? overrideTime : (now - movieClockStart) / 1000;
     }
     const pulse = audio.getBeatPulse(now, overrideTime !== null ? overrideTime : movieElapsedSec);
-    const bass = pulse.bass || 0;
+    const gentleBass = Math.min(1, pulse.bass || 0) * 0.1;
 
-    // Track per-scene FPS telemetry for Mục G report
     const fpsBucketKey = mode === "frame" ? "frame_mode" : currentSceneId || "opening";
     if (!sceneFpsAccumulator[fpsBucketKey]) {
       sceneFpsAccumulator[fpsBucketKey] = { frames: 0, sec: 0 };
@@ -1006,7 +1050,6 @@ export function initCinematicWebGL({
     sceneFpsAccumulator[fpsBucketKey].frames += 1;
     sceneFpsAccumulator[fpsBucketKey].sec += dt;
 
-    // Palette Smooth Interpolation + Bass Bloom & Light Pulse
     const col = palette.update(dt);
     skyMat.uniforms.uTopColor.value.copy(col.bgTop);
     skyMat.uniforms.uBotColor.value.copy(col.bgBot);
@@ -1015,21 +1058,18 @@ export function initCinematicWebGL({
 
     mainLight.color.copy(col.light);
     accentLight.color.copy(col.accent);
-    accentLight.intensity = 1.6 + bass * 2.4;
+    accentLight.intensity = 1.05 + gentleBass * 0.9;
 
     if (bloomPass) {
-      const tierMult = qualityTier === "high" ? 1.0 : 0.55;
-      bloomPass.strength = (col.bloomStrength + bass * 0.42) * tierMult;
+      const tierMult = qualityTier === "high" ? 1.0 : 0.6;
+      bloomPass.strength = (col.bloomStrength + gentleBass * 0.35) * tierMult;
     }
 
-    // Scene particles drift diagonally during Scene 4 Night Rain
-    const vx = currentSceneId === "scene4_nov" ? -1.4 : 0.06;
-    const vy = currentSceneId === "scene4_nov" ? -2.9 : 0.36;
-    particles.update(dt, bass, col.particle, vx, vy);
+    particles.update(dt, pulse.bass || 0, col.particle, 0.025, 0.16);
 
     if (mode === "movie") {
       updateMovieScene(movieElapsedSec, dt, pulse);
-      if (overrideTime === null && movieElapsedSec >= 39.2) {
+      if (overrideTime === null && !voicePlayingNow && movieElapsedSec >= MOVIE_DURATION_SEC) {
         onMovieFinished?.();
         return;
       }
@@ -1057,8 +1097,13 @@ export function initCinematicWebGL({
     movieClockStart = performance.now() - startAtSec * 1000;
     lastTickMs = performance.now();
     currentSceneId = "";
+    voiceStartedInFinale = false;
+    voicePlayingNow = false;
+    voiceRmsSmooth = 0;
+
+    onScene6Caption?.(null);
     onFinaleUi?.({ show: false });
-    onClimaxUi?.({ count: 0, showHappyText: false });
+    onClimaxUi?.({ count: 0, showHandwriting: false });
 
     if (!deterministic && startAtSec < 0.5) {
       fpsMonitorActive = true;
@@ -1090,8 +1135,9 @@ export function initCinematicWebGL({
     frameCardTime = flipped ? 4.2 : 0.4;
     frameIsFlipped = flipped;
     pointerDragRotY = 0;
+    onScene6Caption?.(null);
     onFinaleUi?.({ show: false });
-    onClimaxUi?.({ count: 0, showHappyText: false });
+    onClimaxUi?.({ count: 0, showHandwriting: false });
 
     if (rafId) cancelAnimationFrame(rafId);
     lastTickMs = performance.now();
@@ -1112,10 +1158,7 @@ export function initCinematicWebGL({
     for (const [k, v] of Object.entries(sceneFpsAccumulator)) {
       out[k] = v.sec > 0 ? Number((v.frames / v.sec).toFixed(1)) : 0;
     }
-    return {
-      qualityTier,
-      perSceneFps: out,
-    };
+    return { qualityTier, perSceneFps: out };
   }
 
   return {

@@ -1,39 +1,44 @@
 {
-  "project": "memory-qr-cinematic",
+  "project": "memory-qr-ballad-mv",
   "branch": "main",
-  "status": "done",
-  "title": "我們的記憶 · WebGL 3D Short Film Upgrade (光達 ❤ 美蘭)",
+  "status": "in_progress",
+  "title": "我們的記憶 · Romantic Ballad MV Edition (光達 ❤ 美蘭)",
   "root": "/Users/dat/Desktop/memory-qr",
   "repoUrl": "https://github.com/ledat-2000/memory-100-days",
   "deployedUrl": "https://ledat-2000.github.io/memory-100-days/",
   "groups": {
     "sequential": [
       {
-        "id": "seq_01_branch_and_three",
-        "name": "Tạo nhánh git cinematic, cài three, chuẩn hóa WebAudio bass 40-150Hz & bảng màu 7 chương",
-        "status": "done"
+        "id": "seq_01_palette_lut_timeline",
+        "name": "Khóa bảng màu ấm #1a0d10->#2b1418 + Kodak Portra LUT + lịch cảnh ballad 39.8s (>=1.8s/ảnh)",
+        "status": "in_progress",
+        "outputs": ["src/gl/palettes.js"]
       }
     ],
     "parallel": [
       {
-        "id": "par_01_textures_cards",
-        "name": "Bộ dựng texture <=1024px, mặt trước tráng ảnh + viền giấy + mặt sau bưu thiếp tem/bưu điện/washi",
-        "status": "done"
+        "id": "par_01_shaders_lut_and_3transitions",
+        "name": "Sửa shader: fix smoothstep tráng ảnh, Kodak Portra LUT, 2.5D depth parallax, cover objectPosition & đúng 3 chuyển cảnh mềm",
+        "status": "pending",
+        "outputs": ["src/gl/shaders.js"]
       },
       {
-        "id": "par_02_shaders_postfx",
-        "name": "Custom shaders: Vertex uốn giấy, Developing Polaroid, Projector volumetric beam, Bloom/Grain/CA/Transitions",
-        "status": "done"
+        "id": "par_02_romantic_props_and_dust",
+        "name": "Sáp tan chảy + ánh sáng mở phong bì, GPU bụi vàng tụ ảnh, dây đèn vàng, tuyết ánh sáng, cánh hoa 3 lớp, 100 đèn trời",
+        "status": "pending",
+        "outputs": ["src/gl/polaroidFactory.js", "src/gl/sceneProps.js"]
       },
       {
-        "id": "par_03_scenes_and_frame",
-        "name": "Biên đạo 9 cảnh WebGL (0..8) không lặp + Chế độ Khung ảnh kỹ thuật số 3D & Auto-FPS fallback",
-        "status": "done"
+        "id": "par_03_ballad_director_9scenes",
+        "name": "Viết lại 9 cảnh MV ballad (chậm, êm, easing sine.inOut/power2.out, <=10% bass, 70% framing an toàn, không neon/xanh/tím)",
+        "status": "pending",
+        "outputs": ["src/gl/cinema3d.js"]
       },
       {
-        "id": "par_04_minimal_ui_qa",
-        "name": "UI điện ảnh tối giản (1 chạm, auto-hide 3s, 8% filmstrip), quay video toàn bộ phim & đo FPS từng cảnh",
-        "status": "done"
+        "id": "par_04_safe_ui_qa_video",
+        "name": "Safe-zone UI 12-22% & 25-85%, chữ viết tay 100 nét mực vàng, chú thích cảnh 6 to rõ, quay MP4 + 18-frame sheet kiểm định",
+        "status": "pending",
+        "outputs": ["index.html", "src/style.css", "src/main.js", "scripts/qa-cinematic.mjs", "output/cinematic_preview.mp4", "output/qa_romantic_sheet.jpg"]
       }
     ]
   }

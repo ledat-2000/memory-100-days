@@ -1,169 +1,301 @@
 import * as THREE from "three";
-import { PROJECTOR_BEAM_FRAG } from "./shaders.js";
+import { PHOTO_DUST_FRAG, PHOTO_DUST_VERT, VIDEO_PORTRA_FRAG } from "./shaders.js";
 import {
-  buildGold100EmblemTexture,
-  buildHeartGoldFoilTexture,
-  buildHeartSpriteTexture,
+  buildLanternSpriteTexture,
+  buildPetalSpriteTexture,
   buildSparkleSpriteTexture,
+  buildWaxEmblemTexture,
+  computeCoverUv,
 } from "./polaroidFactory.js";
 
-/** Shared clean curve helper for 2D/3D parametric heart points */
 export function sampleHeartPoint(t, scaleX = 1, scaleY = 1) {
   const x = 16 * Math.pow(Math.sin(t), 3);
   const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
   return { x: (x / 16) * scaleX, y: (y / 16) * scaleY };
 }
 
-/** Generate wood grain table canvas texture for Scene 6 Top-Down Desk Drop */
-export function buildWoodDeskTexture() {
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext("2d");
-
-  const g = ctx.createLinearGradient(0, 0, 512, 512);
-  g.addColorStop(0, "#4e2e20");
-  g.addColorStop(0.5, "#613928");
-  g.addColorStop(1, "#3c2116");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Warm plank grains
-  for (let i = 0; i < 90; i++) {
-    const y = (i / 90) * 512;
-    ctx.strokeStyle = i % 3 === 0 ? "rgba(35, 16, 10, 0.25)" : "rgba(180, 120, 82, 0.08)";
-    ctx.lineWidth = 1 + (i % 3);
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.bezierCurveTo(170, y + Math.sin(i) * 6, 340, y - Math.cos(i) * 6, 512, y);
-    ctx.stroke();
-  }
-
-  // Soft warm table lamp pool in center
-  const lamp = ctx.createRadialGradient(256, 256, 20, 256, 256, 320);
-  lamp.addColorStop(0, "rgba(255, 224, 190, 0.22)");
-  lamp.addColorStop(1, "rgba(0, 0, 0, 0.38)");
-  ctx.fillStyle = lamp;
-  ctx.fillRect(0, 0, 512, 512);
-
-  const tex = new THREE.Texture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/** Build Scene 0: 3D Cream Envelope + Breakable Gold Wax Seal Shards */
+/**
+ * Scene 0: Warm Cream Envelope with Softly Melting Burgundy-Gold Wax Seal
+ * and Luminous Golden Inner Opening (NO opaque flat beige wall!)
+ */
 export function createEnvelopeProp() {
   const group = new THREE.Group();
 
-  // Cream linen envelope body
-  const bodyGeo = new THREE.BoxGeometry(2.6, 1.8, 0.06);
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: "#f8f0e4",
-    roughness: 0.72,
-    metalness: 0.05,
-  });
-  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  // Warm cream linen envelope body
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(2.45, 1.68, 0.05),
+    new THREE.MeshStandardMaterial({
+      color: "#ede0d0",
+      roughness: 0.78,
+      metalness: 0.04,
+    })
+  );
   group.add(body);
 
-  // Inner warm golden glow letter inside envelope
-  const innerMat = new THREE.MeshBasicMaterial({ color: "#ffe7bd" });
-  const innerSheet = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6), innerMat);
-  innerSheet.position.z = 0.032;
-  group.add(innerSheet);
+  // Soft warm radial inner glow portal (transparent edges, luminous golden center)
+  const glowCanvas = document.createElement("canvas");
+  glowCanvas.width = 256;
+  glowCanvas.height = 256;
+  const gctx = glowCanvas.getContext("2d");
+  const rg = gctx.createRadialGradient(128, 128, 8, 128, 128, 124);
+  rg.addColorStop(0, "rgba(255, 244, 218, 0.96)");
+  rg.addColorStop(0.38, "rgba(255, 220, 168, 0.78)");
+  rg.addColorStop(0.75, "rgba(217, 158, 108, 0.28)");
+  rg.addColorStop(1, "rgba(26, 13, 16, 0)");
+  gctx.fillStyle = rg;
+  gctx.fillRect(0, 0, 256, 256);
+  const innerGlowTex = new THREE.Texture(glowCanvas);
+  innerGlowTex.colorSpace = THREE.SRGBColorSpace;
+  innerGlowTex.needsUpdate = true;
+
+  const innerGlowMat = new THREE.MeshBasicMaterial({
+    map: innerGlowTex,
+    transparent: true,
+    opacity: 0.25,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const innerGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.45), innerGlowMat);
+  innerGlow.position.set(0, 0.14, 0.04);
+  group.add(innerGlow);
 
   // Hinged Triangular Envelope Flap
   const flapPivot = new THREE.Group();
-  flapPivot.position.set(0, 0.9, 0.036);
+  flapPivot.position.set(0, 0.84, 0.032);
   const flapShape = new THREE.Shape();
-  flapShape.moveTo(-1.3, 0);
-  flapShape.lineTo(1.3, 0);
-  flapShape.lineTo(0, -1.02);
+  flapShape.moveTo(-1.225, 0);
+  flapShape.lineTo(1.225, 0);
+  flapShape.lineTo(0, -0.96);
   flapShape.closePath();
-  const flapGeo = new THREE.ShapeGeometry(flapShape);
   const flapMat = new THREE.MeshStandardMaterial({
-    color: "#efe2d0",
-    roughness: 0.7,
+    color: "#e6d5c1",
+    roughness: 0.76,
     side: THREE.DoubleSide,
   });
-  const flap = new THREE.Mesh(flapGeo, flapMat);
+  const flap = new THREE.Mesh(new THREE.ShapeGeometry(flapShape), flapMat);
   flapPivot.add(flap);
   group.add(flapPivot);
 
-  // Shattering 4-Quadrant Burgundy & Gold Wax Seal ("100")
-  const sealGroup = new THREE.Group();
-  sealGroup.position.set(0, -0.04, 0.08);
-  const sealShards = [];
-  const shardColors = ["#8e1b3e", "#9e2349", "#a82a52", "#831637"];
-  const shardOffsets = [
-    [-0.14, 0.14],
-    [0.14, 0.14],
-    [-0.14, -0.14],
-    [0.14, -0.14],
-  ];
-  for (let i = 0; i < 4; i++) {
-    const seg = new THREE.Mesh(
-      new THREE.CircleGeometry(0.32, 16, (i * Math.PI) / 2, Math.PI / 2),
-      new THREE.MeshStandardMaterial({
-        color: shardColors[i],
-        roughness: 0.35,
-        metalness: 0.25,
-      })
-    );
-    seg.userData.dir = new THREE.Vector3(shardOffsets[i][0] * 4.5, shardOffsets[i][1] * 4.5, 2.2);
-    sealShards.push(seg);
-    sealGroup.add(seg);
+  // Single Soft-Melting Wax Seal Medallion (NO shattering!)
+  const sealMat = new THREE.MeshBasicMaterial({
+    map: buildWaxEmblemTexture(),
+    transparent: true,
+    opacity: 1,
+  });
+  const sealMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.56), sealMat);
+  sealMesh.position.set(0, -0.04, 0.065);
+  group.add(sealMesh);
+
+  // Rising golden light sparks drifting up when envelope opens
+  const sparkCount = 48;
+  const sPos = new Float32Array(sparkCount * 3);
+  const sSeeds = new Float32Array(sparkCount);
+  for (let i = 0; i < sparkCount; i++) {
+    sPos[i * 3] = (Math.random() - 0.5) * 1.4;
+    sPos[i * 3 + 1] = -0.2 + Math.random() * 0.4;
+    sPos[i * 3 + 2] = 0.08 + Math.random() * 0.4;
+    sSeeds[i] = Math.random();
+  }
+  const sGeo = new THREE.BufferGeometry();
+  sGeo.setAttribute("position", new THREE.BufferAttribute(sPos, 3));
+  const sMat = new THREE.PointsMaterial({
+    size: 0.09,
+    map: buildSparkleSpriteTexture(),
+    color: new THREE.Color("#ffe2b8"),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const risingSparks = new THREE.Points(sGeo, sMat);
+  group.add(risingSparks);
+
+  function updateSparks(openProgress) {
+    const pos = sGeo.attributes.position.array;
+    for (let i = 0; i < sparkCount; i++) {
+      const seed = sSeeds[i];
+      const travel = Math.max(0, openProgress - seed * 0.25);
+      pos[i * 3] = (seed - 0.5) * 1.65 + Math.sin(openProgress * 3.0 + seed * 10.0) * 0.14;
+      pos[i * 3 + 1] = -0.1 + travel * (1.8 + seed * 1.4);
+      pos[i * 3 + 2] = 0.08 + travel * 0.9;
+    }
+    sGeo.attributes.position.needsUpdate = true;
+    sMat.opacity = Math.sin(Math.min(1, openProgress) * Math.PI) * 0.92;
   }
 
-  // Gold foil "100" seal medallion face
-  const sealEmblemMat = new THREE.MeshBasicMaterial({
-    map: buildGold100EmblemTexture(),
-    transparent: true,
-  });
-  const sealEmblem = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.23), sealEmblemMat);
-  sealEmblem.position.z = 0.012;
-  sealGroup.add(sealEmblem);
-  group.add(sealGroup);
-
-  return { group, flapPivot, sealGroup, sealShards, sealEmblem };
+  return {
+    group,
+    body,
+    flapPivot,
+    flapMat,
+    sealMesh,
+    sealMat,
+    innerGlowMat,
+    innerGlow,
+    updateSparks,
+  };
 }
 
-/** Build Scene 3: Catenary Fairy String + 10 Glowing Bulbs + 7 Tiny Wooden Clips */
-export function createStringLightsProp(bulbCount = 11, cardCount = 7) {
+/**
+ * GPU Golden Dust Cloud that swirls gently and converges 1:1 onto a photo card's window
+ * (Used exclusively in Scene 1 & Scene 8 per spec!)
+ */
+export function createPhotoDustConvergence(photo, cardWidth, cardHeight, winAspect, { scatterMode = "swirl" } = {}) {
+  const cols = 44;
+  const rows = 54;
+  const count = cols * rows;
+
+  const startPos = new Float32Array(count * 3);
+  const targets = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const seeds = new Float32Array(count);
+
+  const winLeft = (0.068 - 0.5) * cardWidth;
+  const winW = (0.932 - 0.068) * cardWidth;
+  const winBottom = (0.22 - 0.5) * cardHeight;
+  const winH = (0.932 - 0.22) * cardHeight;
+
+  const cellW = winW / cols;
+  const cellH = winH / rows;
+  let i = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const jitterX = (Math.random() - 0.5) * cellW * 0.85;
+      const jitterY = (Math.random() - 0.5) * cellH * 0.85;
+      const u = (c + 0.5) / cols;
+      const v = (r + 0.5) / rows;
+      targets[i * 3] = winLeft + u * winW + jitterX;
+      targets[i * 3 + 1] = winBottom + v * winH + jitterY;
+      targets[i * 3 + 2] = 0.015 + ((c + r) % 3) * 0.004;
+
+      if (scatterMode === "fromSky") {
+        // Scene 8: Stardust descends gently from upper starry lantern sky
+        startPos[i * 3] = (Math.random() - 0.5) * 3.4;
+        startPos[i * 3 + 1] = 0.6 + Math.random() * 3.2;
+        startPos[i * 3 + 2] = (Math.random() - 0.5) * 2.2 + 0.3;
+      } else {
+        // Scene 1: Emerges from warm golden stream floating outward
+        const theta = Math.random() * Math.PI * 2;
+        const rad = 0.6 + Math.random() * 1.95;
+        startPos[i * 3] = Math.cos(theta) * rad;
+        startPos[i * 3 + 1] = Math.sin(theta) * rad * 1.15;
+        startPos[i * 3 + 2] = 0.4 + Math.random() * 1.6;
+      }
+
+      colors[i * 3] = 0.98;
+      colors[i * 3 + 1] = 0.85;
+      colors[i * 3 + 2] = 0.68;
+      seeds[i] = Math.random();
+      i++;
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(startPos, 3));
+  geo.setAttribute("aTarget", new THREE.BufferAttribute(targets, 3));
+  const colorAttr = new THREE.BufferAttribute(colors, 3);
+  geo.setAttribute("aColor", colorAttr);
+  geo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 1));
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uProgress: { value: 0 },
+      uTime: { value: 0 },
+      uPointSize: { value: 18.0 },
+      uSpriteTex: { value: buildSparkleSpriteTexture() },
+      uOpacity: { value: 1.0 },
+    },
+    vertexShader: PHOTO_DUST_VERT,
+    fragmentShader: PHOTO_DUST_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const points = new THREE.Points(geo, mat);
+
+  function sampleFromImage(img) {
+    if (!img) return;
+    const sc = document.createElement("canvas");
+    sc.width = cols;
+    sc.height = rows;
+    const sctx = sc.getContext("2d", { willReadFrequently: true });
+    sctx.drawImage(img, 0, 0, cols, rows);
+    const pxData = sctx.getImageData(0, 0, cols, rows).data;
+    const cover = computeCoverUv(photo, winAspect);
+
+    let k = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const winU = (c + 0.5) / cols;
+        const winV = (r + 0.5) / rows;
+        const texU = cover.offset.x + winU * cover.scale.x;
+        const texV = cover.offset.y + winV * cover.scale.y;
+        const sx = Math.max(0, Math.min(cols - 1, Math.floor(texU * (cols - 1))));
+        const sy = Math.max(0, Math.min(rows - 1, Math.floor((1 - texV) * (rows - 1))));
+        const idx = (sy * cols + sx) * 4;
+        colors[k * 3] = pxData[idx] / 255;
+        colors[k * 3 + 1] = pxData[idx + 1] / 255;
+        colors[k * 3 + 2] = pxData[idx + 2] / 255;
+        k++;
+      }
+    }
+    colorAttr.needsUpdate = true;
+  }
+
+  return { points, mat, sampleFromImage };
+}
+
+/** Scene 3: Warm Tungsten Fairy String Wire + Bulbs + Wooden Clothespins */
+export function createStringLightsProp(bulbCount = 13, cardSlots = 5) {
   const group = new THREE.Group();
   const points = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
-    const x = -5.5 + t * 11.0;
-    const sag = -Math.sin(t * Math.PI) * 0.65;
-    points.push(new THREE.Vector3(x, 1.38 + sag, 0));
+  const halfSpan = 5.4;
+  for (let i = 0; i <= 28; i++) {
+    const t = i / 28;
+    const x = -halfSpan + t * halfSpan * 2;
+    const sag = -Math.sin(t * Math.PI) * 0.42;
+    points.push(new THREE.Vector3(x, 1.24 + sag, 0));
   }
   const curve = new THREE.CatmullRomCurve3(points);
-  const wireGeo = new THREE.TubeGeometry(curve, 40, 0.015, 6, false);
-  const wireMat = new THREE.MeshBasicMaterial({ color: "#4a3324" });
+  const wireGeo = new THREE.TubeGeometry(curve, 44, 0.014, 6, false);
+  const wireMat = new THREE.MeshBasicMaterial({ color: "#4b2e22" });
   group.add(new THREE.Mesh(wireGeo, wireMat));
 
+  const haloTex = buildSparkleSpriteTexture();
   const bulbs = [];
-  const bulbGeo = new THREE.SphereGeometry(0.085, 12, 12);
+  const bulbGeo = new THREE.SphereGeometry(0.068, 12, 12);
   for (let i = 0; i < bulbCount; i++) {
-    const t = 0.06 + (i / (bulbCount - 1)) * 0.88;
+    const t = 0.05 + (i / (bulbCount - 1)) * 0.9;
     const pt = curve.getPointAt(t);
-    const mat = new THREE.MeshBasicMaterial({ color: "#ffcf77" });
+    const mat = new THREE.MeshBasicMaterial({ color: "#ffe2b8" });
     const bulb = new THREE.Mesh(bulbGeo, mat);
-    bulb.position.copy(pt).add(new THREE.Vector3(0, -0.07, 0));
-    bulbs.push({ mesh: bulb, mat, basePos: pt.clone() });
+    bulb.position.copy(pt).add(new THREE.Vector3(0, -0.06, 0));
+
+    const haloMat = new THREE.SpriteMaterial({
+      map: haloTex,
+      color: "#ffe2b8",
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const halo = new THREE.Sprite(haloMat);
+    halo.scale.setScalar(0.56);
+    bulb.add(halo);
+
+    bulbs.push({ mesh: bulb, mat, haloMat, basePos: pt.clone() });
     group.add(bulb);
   }
 
-  // 7 tiny wooden clothespins hanging along string
   const clips = [];
-  const clipGeo = new THREE.BoxGeometry(0.07, 0.22, 0.06);
-  const clipMat = new THREE.MeshStandardMaterial({ color: "#b67e52", roughness: 0.8 });
-  for (let i = 0; i < cardCount; i++) {
-    const t = 0.1 + (i / (cardCount - 1)) * 0.8;
+  const clipGeo = new THREE.BoxGeometry(0.065, 0.2, 0.055);
+  const clipMat = new THREE.MeshStandardMaterial({ color: "#b67e52", roughness: 0.82 });
+  for (let i = 0; i < cardSlots; i++) {
+    const t = 0.14 + (i / Math.max(1, cardSlots - 1)) * 0.72;
     const pt = curve.getPointAt(t);
     const clip = new THREE.Mesh(clipGeo, clipMat);
-    clip.position.copy(pt).add(new THREE.Vector3(0, -0.06, 0.02));
+    clip.position.copy(pt).add(new THREE.Vector3(0, -0.05, 0.02));
     clips.push({ mesh: clip, t, anchor: pt.clone() });
     group.add(clip);
   }
@@ -171,24 +303,87 @@ export function createStringLightsProp(bulbCount = 11, cardCount = 7) {
   return { group, curve, bulbs, clips };
 }
 
-/** Build Scene 4: Pink-Violet Neon Ferris Ring for Night City Memories */
-export function createNeonWheelProp() {
+/**
+ * Scene 4 (十一月的夜): Warm Night Streetlamp Bokeh + Slow Falling Warm Light-Snow
+ * (ZERO neon wheel, ZERO purple/blue!)
+ */
+export function createNightLightsAndSnowProp() {
   const group = new THREE.Group();
-  const ringGeo = new THREE.TorusGeometry(1.38, 0.042, 14, 64);
-  const ringMat = new THREE.MeshBasicMaterial({ color: "#ff4db8" });
-  const ring = new THREE.Mesh(ringGeo, ringMat);
-  group.add(ring);
+  const bokehTex = buildSparkleSpriteTexture();
 
-  const innerRingGeo = new THREE.TorusGeometry(1.12, 0.018, 10, 64);
-  const innerRingMat = new THREE.MeshBasicMaterial({ color: "#9f87ff" });
-  const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
-  group.add(innerRing);
+  // Distant warm amber streetlamp bokeh globes
+  const bokehs = [];
+  const bokehPalette = ["#ffe2b8", "#d9b26f", "#f4b6c2"];
+  for (let i = 0; i < 16; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: bokehTex,
+      color: bokehPalette[i % bokehPalette.length],
+      transparent: true,
+      opacity: 0.18 + (i % 3) * 0.08,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sp = new THREE.Sprite(mat);
+    const bx = (Math.sin(i * 2.13) * 0.5) * 3.4;
+    const by = (Math.cos(i * 1.67) * 0.5) * 4.2;
+    const bz = -2.2 - (i % 5) * 0.55;
+    const size = 0.65 + (i % 4) * 0.36;
+    sp.position.set(bx, by, bz);
+    sp.scale.setScalar(size);
+    sp.userData = { bx, by, phase: i * 0.9, baseOp: mat.opacity };
+    bokehs.push(sp);
+    group.add(sp);
+  }
 
-  return { group, ring, ringMat, innerRingMat };
+  // Slow drifting warm light-snow particles
+  const snowCount = 100;
+  const pos = new Float32Array(snowCount * 3);
+  const seeds = new Float32Array(snowCount);
+  for (let i = 0; i < snowCount; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 4.6;
+    pos[i * 3 + 1] = (Math.random() - 0.5) * 6.5;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * 3.0 - 0.4;
+    seeds[i] = Math.random();
+  }
+  const snowGeo = new THREE.BufferGeometry();
+  snowGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const snowMat = new THREE.PointsMaterial({
+    size: 0.085,
+    map: bokehTex,
+    color: new THREE.Color("#ffe8cc"),
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const snowPoints = new THREE.Points(snowGeo, snowMat);
+  group.add(snowPoints);
+
+  function update(dt, timeSec, bass) {
+    const breath = 1 + Math.min(0.1, bass * 0.1);
+    bokehs.forEach((sp) => {
+      sp.position.y = sp.userData.by + Math.sin(timeSec * 0.45 + sp.userData.phase) * 0.14;
+      sp.material.opacity = sp.userData.baseOp * (0.85 + 0.15 * Math.sin(timeSec * 0.9 + sp.userData.phase)) * breath;
+    });
+
+    const pArr = snowGeo.attributes.position.array;
+    for (let i = 0; i < snowCount; i++) {
+      const idx = i * 3;
+      const sway = Math.sin(timeSec * 0.8 + seeds[i] * 6.28) * 0.16;
+      pArr[idx] += sway * dt;
+      pArr[idx + 1] -= (0.38 + seeds[i] * 0.25) * dt;
+      if (pArr[idx + 1] < -3.3) pArr[idx + 1] = 3.3;
+      if (pArr[idx] > 2.4) pArr[idx] = -2.4;
+      if (pArr[idx] < -2.4) pArr[idx] = 2.4;
+    }
+    snowGeo.attributes.position.needsUpdate = true;
+  }
+
+  return { group, update };
 }
 
-/** Build Scene 5: 35mm Cinema Screen Frame + Volumetric Projector Beam */
-export function createProjectorRig(videoEl) {
+/** Scene 5: Warm Centered Polaroid Video Player with Kodak Portra Grading (No burn/scratches!) */
+export function createVideoPolaroidProp(videoEl) {
   const group = new THREE.Group();
 
   const videoTex = new THREE.VideoTexture(videoEl);
@@ -196,38 +391,12 @@ export function createProjectorRig(videoEl) {
   videoTex.minFilter = THREE.LinearFilter;
   videoTex.magFilter = THREE.LinearFilter;
 
-  // Video plane centered on 35mm perforated dark reel frame
-  const reelBg = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.15, 2.55),
-    new THREE.MeshBasicMaterial({ color: "#12090d" })
-  );
-  group.add(reelBg);
-
-  // Top & Bottom 35mm Sprocket Holes
-  const holeGeo = new THREE.PlaneGeometry(0.11, 0.08);
-  const holeMat = new THREE.MeshBasicMaterial({ color: "#f6e7d7", transparent: true, opacity: 0.72 });
-  for (let x = -0.92; x <= 0.94; x += 0.22) {
-    const hTop = new THREE.Mesh(holeGeo, holeMat);
-    hTop.position.set(x, 1.15, 0.005);
-    const hBot = new THREE.Mesh(holeGeo, holeMat);
-    hBot.position.set(x, -1.15, 0.005);
-    group.add(hTop, hBot);
-  }
-
-  const screenMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.76, 1.98),
-    new THREE.MeshBasicMaterial({ map: videoTex })
-  );
-  screenMesh.position.z = 0.01;
-  group.add(screenMesh);
-
-  // Volumetric cone projector beam coming from upper-back toward the screen
-  const beamGeo = new THREE.ConeGeometry(1.9, 5.2, 24, 1, true);
-  const beamMat = new THREE.ShaderMaterial({
+  const videoMat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: { value: 0 },
-      uBass: { value: 0.2 },
-      uOpacity: { value: 1.0 },
+      uVideoTex: { value: videoTex },
+      uParallax: { value: new THREE.Vector2(0, 0) },
+      uOpacity: { value: 1 },
+      uMelt: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -236,52 +405,120 @@ export function createProjectorRig(videoEl) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
-    fragmentShader: PROJECTOR_BEAM_FRAG,
+    fragmentShader: VIDEO_PORTRA_FRAG,
     transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
   });
-  const beamMesh = new THREE.Mesh(beamGeo, beamMat);
-  beamMesh.rotation.x = Math.PI * 0.5;
-  beamMesh.position.set(0, 0.15, -2.55);
-  group.add(beamMesh);
 
-  return { group, videoTex, screenMesh, beamMat };
+  // Portrait-balanced Polaroid frame cleanly scaled for 406x720 clip
+  const frameMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 1.38), videoMat);
+  group.add(frameMesh);
+
+  // Soft warm ambient shadow behind Polaroid
+  const shadowGeo = new THREE.PlaneGeometry(1.24, 1.56);
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 32);
+  g.addColorStop(0, "rgba(12, 4, 6, 0.5)");
+  g.addColorStop(1, "rgba(12, 4, 6, 0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const shTex = new THREE.Texture(c);
+  shTex.needsUpdate = true;
+  const shadow = new THREE.Mesh(
+    shadowGeo,
+    new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false })
+  );
+  shadow.position.set(0.04, -0.05, -0.03);
+  group.add(shadow);
+
+  return { group, videoTex, videoMat, frameMesh };
+}
+
+/** Multi-Depth Slow Falling Rose/Blush Petals (Scene 6 & Scene 8) */
+export function createPetalRainProp(count = 42) {
+  const group = new THREE.Group();
+  const petalTex = buildPetalSpriteTexture();
+  const petals = [];
+
+  for (let i = 0; i < count; i++) {
+    // 3 depth bands: near (large soft faded), mid (crisp), far (small delicate)
+    const layer = i % 3;
+    const zPos = layer === 0 ? 1.5 + Math.random() * 0.7 : layer === 1 ? 0.3 + Math.random() * 0.6 : -1.4 + Math.random() * 0.8;
+    const size = layer === 0 ? 0.22 + Math.random() * 0.08 : layer === 1 ? 0.13 + Math.random() * 0.05 : 0.08 + Math.random() * 0.03;
+    const baseOpacity = layer === 0 ? 0.42 : layer === 1 ? 0.82 : 0.56;
+
+    const mat = new THREE.SpriteMaterial({
+      map: petalTex,
+      color: i % 4 === 0 ? "#ffe2d8" : "#f4b6c2",
+      transparent: true,
+      opacity: baseOpacity,
+      depthWrite: false,
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.position.set((Math.random() - 0.5) * 3.8, (Math.random() - 0.5) * 5.6, zPos);
+    sp.scale.setScalar(size);
+    sp.userData = {
+      speedY: layer === 0 ? 0.52 : layer === 1 ? 0.36 : 0.24,
+      swayAmp: 0.22 + Math.random() * 0.25,
+      phase: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 1.4,
+      baseOpacity,
+    };
+    petals.push(sp);
+    group.add(sp);
+  }
+
+  function update(dt, timeSec, fadeAlpha = 1) {
+    for (const sp of petals) {
+      const u = sp.userData;
+      sp.position.y -= u.speedY * dt;
+      sp.position.x += Math.sin(timeSec * 0.9 + u.phase) * u.swayAmp * dt;
+      sp.material.rotation += u.rotSpeed * dt;
+      sp.material.opacity = u.baseOpacity * fadeAlpha;
+      if (sp.position.y < -3.0) {
+        sp.position.y = 3.0;
+        sp.position.x = (Math.random() - 0.5) * 3.8;
+      }
+    }
+  }
+
+  return { group, update };
 }
 
 /**
- * Build Scene 7 Dense 66-Tile 3D Heart Collage (26 photos interleaved so adjacent tiles never match)
- * with Solid Gold-Foil "100" Reverse Medallion + Hero p16 Centerpiece.
+ * Scene 7a: 66-Tile Dense Real-Photo Heart with Soft Glowing Edge Halo
+ * (NO flat solid clipart gold heart backing!)
  */
 export function createDenseHeartCollageProp(photos, mediaPool) {
   const group = new THREE.Group();
   const tiles = [];
 
-  // Build 66 tile coordinates packed across outer contour (34), middle band (22), inner band (10)
+  // Build 70 tile coordinates densely packed across 3 concentric bands
   const slots = [];
   const rings = [
-    { count: 34, sx: 1.52, sy: 1.44, z: 0.0 },
-    { count: 22, sx: 1.06, sy: 1.0, z: 0.05 },
-    { count: 10, sx: 0.62, sy: 0.58, z: 0.09 },
+    { count: 36, sx: 1.50, sy: 1.42, z: 0.0 },
+    { count: 22, sx: 1.02, sy: 0.96, z: 0.03 },
+    { count: 12, sx: 0.56, sy: 0.52, z: 0.06 },
   ];
   rings.forEach((ring, rIdx) => {
     for (let i = 0; i < ring.count; i++) {
       const t = ((i + rIdx * 0.37) / ring.count) * Math.PI * 2;
       const p = sampleHeartPoint(t, ring.sx, ring.sy);
-      slots.push({ x: p.x, y: p.y + 0.1, z: ring.z + (i % 2) * 0.018 });
+      slots.push({ x: p.x, y: p.y + 0.14, z: ring.z + (i % 2) * 0.012 });
     }
   });
 
-  // Interleave photos stride-wise so neighboring slots never display identical photos
   const nonHero = photos.filter((p) => !p.isHero);
-  const miniGeo = new THREE.PlaneGeometry(0.24, 0.28);
+  const miniGeo = new THREE.PlaneGeometry(0.30, 0.34);
 
   for (let i = 0; i < slots.length; i++) {
     const p = nonHero[(i * 7) % nonHero.length];
     const entry = mediaPool.getEntry(p.id);
     const mat = new THREE.MeshBasicMaterial({
       map: entry?.fullTex || null,
+      color: new THREE.Color("#f7e5d8"),
       transparent: true,
       opacity: 1,
       side: THREE.FrontSide,
@@ -289,111 +526,138 @@ export function createDenseHeartCollageProp(photos, mediaPool) {
     const tile = new THREE.Mesh(miniGeo, mat);
     const slot = slots[i];
     tile.userData.target = new THREE.Vector3(slot.x, slot.y, slot.z);
-    tile.userData.startAngle = Math.random() * Math.PI * 2;
+    tile.userData.scatter = new THREE.Vector3(
+      Math.cos(i * 1.7) * (2.2 + (i % 3) * 0.5),
+      Math.sin(i * 1.3) * (2.6 + (i % 4) * 0.4),
+      1.2 + (i % 5) * 0.35
+    );
     tile.position.copy(tile.userData.target);
     tiles.push(tile);
     group.add(tile);
   }
 
-  // Large centered Hero p16 card at front of Heart Collage
+  // Center Hero p16 card embedded in front of heart
   const heroEntry = mediaPool.getEntry(photos.find((p) => p.isHero)?.id || photos[0].id);
   const heroFront = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.92, 1.1),
+    new THREE.PlaneGeometry(0.86, 0.72),
     new THREE.MeshBasicMaterial({
       map: heroEntry?.fullTex || null,
+      color: new THREE.Color("#f8e8dc"),
       transparent: true,
       side: THREE.FrontSide,
     })
   );
-  heroFront.position.set(0, 0.08, 0.16);
+  heroFront.position.set(0, 0.12, 0.11);
   group.add(heroFront);
 
-  // Reverse Gold-Foil "100" Heart Backing displayed cleanly when whole Heart rotates 360deg
-  const goldHeartShape = new THREE.Shape();
-  for (let i = 0; i <= 48; i++) {
-    const t = (i / 48) * Math.PI * 2;
-    const pt = sampleHeartPoint(t, 1.62, 1.54);
-    if (i === 0) goldHeartShape.moveTo(pt.x, pt.y + 0.08);
-    else goldHeartShape.lineTo(pt.x, pt.y + 0.08);
+  // Soft Glowing Heart Outline Halo around edges (replaces clipart backing!)
+  const haloCanvas = document.createElement("canvas");
+  haloCanvas.width = 512;
+  haloCanvas.height = 512;
+  const hctx = haloCanvas.getContext("2d");
+  hctx.clearRect(0, 0, 512, 512);
+  hctx.save();
+  hctx.translate(256, 268);
+  hctx.beginPath();
+  for (let s = 0; s <= 90; s++) {
+    const t = (s / 90) * Math.PI * 2;
+    const pt = sampleHeartPoint(t, 182, -172);
+    if (s === 0) hctx.moveTo(pt.x, pt.y);
+    else hctx.lineTo(pt.x, pt.y);
   }
-  const backGeo = new THREE.ShapeGeometry(goldHeartShape);
-  // Normalize UVs on ShapeGeometry cleanly into [0..1]
-  const posAttr = backGeo.attributes.position;
-  const uvs = [];
-  for (let i = 0; i < posAttr.count; i++) {
-    const x = posAttr.getX(i);
-    const y = posAttr.getY(i);
-    uvs.push(1.0 - (x + 1.65) / 3.3, (y + 1.65) / 3.3);
-  }
-  backGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  hctx.closePath();
+  hctx.shadowColor = "rgba(255, 226, 184, 0.95)";
+  hctx.shadowBlur = 44;
+  hctx.strokeStyle = "rgba(255, 226, 184, 0.65)";
+  hctx.lineWidth = 10;
+  hctx.stroke();
+  hctx.restore();
 
-  const goldBackMat = new THREE.MeshBasicMaterial({
-    map: buildHeartGoldFoilTexture(),
-    side: THREE.BackSide,
+  const haloTex = new THREE.Texture(haloCanvas);
+  haloTex.colorSpace = THREE.SRGBColorSpace;
+  haloTex.needsUpdate = true;
+
+  const rimHaloMat = new THREE.MeshBasicMaterial({
+    map: haloTex,
     transparent: true,
+    opacity: 0.75,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
-  const goldBackMesh = new THREE.Mesh(backGeo, goldBackMat);
-  goldBackMesh.position.z = -0.025;
-  group.add(goldBackMesh);
+  const rimHalo = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 4.3), rimHaloMat);
+  rimHalo.position.set(0, 0.08, -0.06);
+  group.add(rimHalo);
 
-  return { group, tiles, heroFront, goldBackMesh };
+  return { group, tiles, heroFront, rimHaloMat };
 }
 
-/** Build 100 Tiny Glowing Heart Burst Sprites (Scene 7 explosion -> Scene 8 convergence) */
-export function createHundredHeartsExplosion() {
-  const count = 100;
-  const heartTex = buildHeartSpriteTexture();
+/**
+ * Scene 7b -> Scene 8: 100 Warm Paper Sky Lanterns (`100 đèn trời`) floating slowly skyward
+ * into distant stars (replaces flat gold heart / 100 pink heart clipart!).
+ */
+export function createSkyLanternsAscent(count = 100) {
   const group = new THREE.Group();
-  const sprites = [];
-  const palette = ["#ff7494", "#ffe596", "#ffb3c6", "#f6d365", "#ffffff"];
+  const lanternTex = buildLanternSpriteTexture();
+  const lanterns = [];
 
   for (let i = 0; i < count; i++) {
-    const col = new THREE.Color(palette[i % palette.length]).multiplyScalar(1.42);
     const mat = new THREE.SpriteMaterial({
-      map: heartTex,
-      color: col,
+      map: lanternTex,
+      color: i % 3 === 0 ? "#fff1d2" : "#ffdba6",
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const sp = new THREE.Sprite(mat);
-    const phi = Math.acos(1 - (2 * (i + 0.5)) / count);
-    const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-    const speed = 1.6 + (i % 5) * 0.45;
-    sp.userData.vel = new THREE.Vector3(
-      Math.sin(phi) * Math.cos(theta) * speed,
-      Math.cos(phi) * speed * 0.85 + 0.3,
-      Math.sin(phi) * Math.sin(theta) * 0.9
-    );
-    sp.scale.setScalar(0.14 + (i % 3) * 0.04);
-    sprites.push(sp);
+
+    // Originate distributed across heart silhouette!
+    const t = ((i + 0.5) / count) * Math.PI * 2;
+    const band = 0.28 + ((i * 37) % 100) / 135;
+    const hPt = sampleHeartPoint(t, 1.48 * band, 1.40 * band);
+    const startX = hPt.x;
+    const startY = hPt.y + 0.14;
+    const startZ = ((i % 7) - 3) * 0.14;
+
+    const scale = 0.24 + (i % 4) * 0.065;
+    sp.scale.set(scale, scale * 1.32, 1);
+    sp.userData = {
+      startPos: new THREE.Vector3(startX, startY, startZ),
+      driftX: (Math.sin(i * 2.71) * 0.5) * 1.9,
+      riseSpeed: 2.1 + (i % 6) * 0.38,
+      depthDrift: -1.8 - (i % 5) * 0.65,
+      delay: (i / count) * 0.38,
+      swayPhase: i * 0.77,
+      baseScale: scale,
+    };
+    sp.position.copy(sp.userData.startPos);
+    lanterns.push(sp);
     group.add(sp);
   }
 
-  return { group, sprites };
+  return { group, lanterns };
 }
 
-/** Ambient multi-color GPU sparkle particle system with Bass Scaling & Auto-Degrade cap */
-export function createAmbientParticles(maxCount = 260) {
+/** Gentle Calm Warm Dust Particles (<= 10% breathing amplitude to music) */
+export function createAmbientParticles(maxCount = 160) {
   const geo = new THREE.BufferGeometry();
   const positions = new Float32Array(maxCount * 3);
   const seeds = new Float32Array(maxCount);
 
   for (let i = 0; i < maxCount; i++) {
-    positions[i * 3] = (Math.random() - 0.5) * 9.0;
-    positions[i * 3 + 1] = (Math.random() - 0.5) * 11.0;
-    positions[i * 3 + 2] = (Math.random() - 0.5) * 10.0 - 1.5;
+    positions[i * 3] = (Math.random() - 0.5) * 7.5;
+    positions[i * 3 + 1] = (Math.random() - 0.5) * 9.5;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 8.0 - 1.2;
     seeds[i] = Math.random();
   }
 
   geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   const mat = new THREE.PointsMaterial({
-    size: 0.11,
+    size: 0.075,
     map: buildSparkleSpriteTexture(),
-    color: new THREE.Color("#ffd8a8"),
+    color: new THREE.Color("#ffe2b8"),
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.52,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -406,37 +670,23 @@ export function createAmbientParticles(maxCount = 260) {
     geo.setDrawRange(0, activeCount);
   }
 
-  function update(dt, bass, color, vx = 0.05, vy = 0.35) {
-    mat.color.copy(color).multiplyScalar(1.32);
-    mat.size = 0.085 + bass * 0.095;
+  function update(dt, bass, color, vx = 0.03, vy = 0.18) {
+    const subtleBreath = 1 + Math.min(0.1, bass * 0.1);
+    mat.color.copy(color).multiplyScalar(1.06);
+    mat.size = 0.068 * subtleBreath;
     const pos = geo.attributes.position.array;
-    const speedScale = 1 + bass * 0.85;
     for (let i = 0; i < activeCount; i++) {
       const idx = i * 3;
-      const sway = Math.sin(performance.now() * 0.001 + seeds[i] * 6.28) * 0.14;
-      pos[idx] += (vx + sway) * dt * speedScale;
-      pos[idx + 1] += vy * dt * speedScale;
-      if (pos[idx + 1] > 5.8) pos[idx + 1] = -5.8;
-      if (pos[idx + 1] < -5.8) pos[idx + 1] = 5.8;
-      if (pos[idx] > 4.6) pos[idx] = -4.6;
-      if (pos[idx] < -4.6) pos[idx] = 4.6;
+      const sway = Math.sin(performance.now() * 0.0007 + seeds[i] * 6.28) * 0.09;
+      pos[idx] += (vx + sway) * dt;
+      pos[idx + 1] += vy * dt;
+      if (pos[idx + 1] > 4.8) pos[idx + 1] = -4.8;
+      if (pos[idx + 1] < -4.8) pos[idx + 1] = 4.8;
+      if (pos[idx] > 3.8) pos[idx] = -3.8;
+      if (pos[idx] < -3.8) pos[idx] = 3.8;
     }
     geo.attributes.position.needsUpdate = true;
   }
 
   return { points, mat, setActiveFraction, update };
-}
-
-/** 3D Gold Foil "100" Mesh with Diagonal Moving Light Sweep (Scene 7 Climax) */
-export function createGold100Plane() {
-  const mat = new THREE.MeshBasicMaterial({
-    map: buildGold100EmblemTexture(),
-    color: new THREE.Color("#fff3cc").multiplyScalar(1.45),
-    transparent: true,
-    opacity: 0,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.15), mat);
-  return { mesh, mat };
 }

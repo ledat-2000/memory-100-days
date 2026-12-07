@@ -1,9 +1,6 @@
 import * as THREE from "three";
-import { ALL_PHOTOS, CHAPTERS, HERO_PHOTO, SITE_META } from "../config.js";
+import { ALL_PHOTOS, SITE_META } from "../config.js";
 import { POLAROID_FRONT_VERT, POLAROID_FRONT_FRAG, POSTCARD_BACK_FRAG } from "./shaders.js";
-
-const FEATURED_SET = new Set(CHAPTERS.map((ch) => ch.featuredPhoto?.id).filter(Boolean));
-FEATURED_SET.add(HERO_PHOTO?.id);
 
 function loadHtmlImage(src) {
   return new Promise((resolve) => {
@@ -25,26 +22,63 @@ function makeThreeTexture(source, { srgb = true } = {}) {
   return tex;
 }
 
-/** Paint soft cream drop-shadow canvas behind Polaroid card */
+/**
+ * Compute exact aspect-preserving `cover` UV window anchored on `photo.objectPosition`
+ * so faces stay centered and are NEVER stretched or cropped off-edge.
+ */
+export function computeCoverUv(photo, winAspect) {
+  const imgW = photo?.width || 1024;
+  const imgH = photo?.height || 1024;
+  const imgAspect = imgW / Math.max(1, imgH);
+
+  let fx = 0.5;
+  let fy = 0.44;
+  if (photo?.objectPosition) {
+    const matches = String(photo.objectPosition).match(/([\d.]+)%\s+([\d.]+)%/);
+    if (matches) {
+      fx = Math.max(0.05, Math.min(0.95, Number(matches[1]) / 100));
+      fy = Math.max(0.05, Math.min(0.95, Number(matches[2]) / 100));
+    }
+  }
+  // Convert top-down CSS Y% to bottom-up OpenGL V coordinate
+  const focusU = fx;
+  const focusV = 1.0 - fy;
+
+  let scaleX = 1.0;
+  let scaleY = 1.0;
+  if (imgAspect > winAspect) {
+    scaleX = winAspect / imgAspect;
+  } else {
+    scaleY = imgAspect / winAspect;
+  }
+
+  const offsetX = Math.max(0, Math.min(1 - scaleX, focusU - scaleX * 0.5));
+  const offsetY = Math.max(0, Math.min(1 - scaleY, focusV - scaleY * 0.5));
+
+  return {
+    scale: new THREE.Vector2(scaleX, scaleY),
+    offset: new THREE.Vector2(offsetX, offsetY),
+    focus: new THREE.Vector2(focusU, focusV),
+  };
+}
+
+/** Soft warm drop-shadow canvas behind Polaroid card */
 function createDropShadowTexture() {
   const c = document.createElement("canvas");
   c.width = 128;
   c.height = 160;
   const ctx = c.getContext("2d");
   const g = ctx.createRadialGradient(64, 80, 12, 64, 80, 68);
-  g.addColorStop(0, "rgba(0, 0, 0, 0.52)");
-  g.addColorStop(0.65, "rgba(0, 0, 0, 0.2)");
-  g.addColorStop(1, "rgba(0, 0, 0, 0)");
+  g.addColorStop(0, "rgba(18, 6, 8, 0.48)");
+  g.addColorStop(0.65, "rgba(18, 6, 8, 0.16)");
+  g.addColorStop(1, "rgba(18, 6, 8, 0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 160);
   return makeThreeTexture(c, { srgb: false });
 }
 
-/**
- * Render handwritten bottom chin overlay on crisp canvas (transparent above aperture,
- * handwritten date only on regular cards; subtle bilingual caption on chapter featured cards).
- */
-function buildFrontChinTexture(photo, isFeatured) {
+/** Crisp handwritten date on Polaroid bottom chin (clear and uncluttered) */
+function buildFrontChinTexture(photo) {
   const W = 512;
   const H = 640;
   const c = document.createElement("canvas");
@@ -53,45 +87,21 @@ function buildFrontChinTexture(photo, isFeatured) {
   const ctx = c.getContext("2d");
   ctx.clearRect(0, 0, W, H);
 
-  // Subtle hairline around Polaroid photo window
-  ctx.strokeStyle = "rgba(120, 72, 85, 0.22)";
+  ctx.strokeStyle = "rgba(128, 78, 62, 0.22)";
   ctx.lineWidth = 2;
   ctx.strokeRect(W * 0.068, H * (1 - 0.932), W * (0.932 - 0.068), H * (0.932 - 0.22));
 
-  // Chin occupies bottom ~21% (y = 505..640)
   const dateLabel = photo.displayDate || "我們的記憶";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-
-  if (isFeatured) {
-    ctx.fillStyle = "#5b1e2f";
-    ctx.font = "italic 600 22px 'Cormorant Garamond', Georgia, serif";
-    ctx.fillText(dateLabel, W / 2, 535);
-
-    ctx.fillStyle = "#4d1927";
-    ctx.font = "600 24px 'Noto Serif TC', 'PingFang TC', serif";
-    ctx.fillText(photo.titleZh || "", W / 2, 570);
-
-    ctx.fillStyle = "#7a4452";
-    ctx.font = "500 18px 'Be Vietnam Pro', sans-serif";
-    ctx.fillText(photo.titleVi || "", W / 2, 604);
-  } else {
-    ctx.fillStyle = "#5f2334";
-    ctx.font = "italic 600 28px 'Cormorant Garamond', Georgia, serif";
-    ctx.fillText(dateLabel, W / 2, 572);
-  }
+  ctx.fillStyle = "#5c242c";
+  ctx.font = "italic 600 30px 'Cormorant Garamond', Georgia, serif";
+  ctx.fillText(dateLabel, W / 2, 572);
 
   return makeThreeTexture(c, { srgb: true });
 }
 
-/**
- * Render realistic Postcard Back Texture (Sec F spec):
- * - Textured cream paper fiber gradient
- * - Diagonal striped pink washi tape top-left
- * - Serrated postage stamp top-right with miniature photo of THIS memory
- * - Circular red-wine postmark stamping the exact photo date
- * - Bilingual message rendered in warm handwritten ink
- */
+/** Postcard Back Texture (Digital Photo Frame Mode) in warm cream & rose-gold palette */
 function buildPostcardBackTexture(photo, thumbImg) {
   const W = 512;
   const H = 640;
@@ -100,54 +110,45 @@ function buildPostcardBackTexture(photo, thumbImg) {
   c.height = H;
   const ctx = c.getContext("2d");
 
-  // Cream vintage paper
   const grad = ctx.createLinearGradient(0, 0, W, H);
   grad.addColorStop(0, "#fbf5ec");
   grad.addColorStop(1, "#efe1ce");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
-  // Fine paper speckle fibers
   ctx.fillStyle = "rgba(120, 82, 56, 0.04)";
-  for (let i = 0; i < 650; i++) {
-    const x = ((i * 73) % W) + (i % 7);
-    const y = ((i * 137) % H) + (i % 5);
-    ctx.fillRect(x, y, 2, 2);
+  for (let i = 0; i < 600; i++) {
+    ctx.fillRect(((i * 73) % W) + (i % 7), ((i * 137) % H) + (i % 5), 2, 2);
   }
 
-  // Subtle postcard outer border frame
-  ctx.strokeStyle = "rgba(142, 27, 62, 0.2)";
+  ctx.strokeStyle = "rgba(142, 42, 62, 0.18)";
   ctx.lineWidth = 2;
   ctx.strokeRect(20, 20, W - 40, H - 40);
 
-  // Striped rose washi tape top-left (-22 deg)
+  // Soft blush striped washi tape top-left
   ctx.save();
   ctx.translate(78, 44);
   ctx.rotate(-0.38);
-  ctx.fillStyle = "rgba(247, 169, 193, 0.88)";
+  ctx.fillStyle = "rgba(244, 182, 194, 0.88)";
   ctx.fillRect(-62, -16, 124, 32);
-  ctx.fillStyle = "rgba(218, 86, 128, 0.45)";
-  for (let sx = -58; sx < 62; sx += 18) {
-    ctx.fillRect(sx, -16, 7, 32);
-  }
+  ctx.fillStyle = "rgba(217, 178, 111, 0.42)";
+  for (let sx = -58; sx < 62; sx += 18) ctx.fillRect(sx, -16, 7, 32);
   ctx.restore();
 
-  // Miniature Postage Stamp (top-right) containing small thumbnail of the SAME photo
+  // Miniature Postage Stamp top-right
   const stX = W - 152;
   const stY = 38;
   const stW = 108;
   const stH = 128;
 
-  // Stamp serrated white outer border
   ctx.save();
   ctx.fillStyle = "#ffffff";
-  ctx.shadowColor = "rgba(0,0,0,0.16)";
+  ctx.shadowColor = "rgba(0,0,0,0.14)";
   ctx.shadowBlur = 8;
   ctx.shadowOffsetY = 3;
   ctx.fillRect(stX, stY, stW, stH);
   ctx.restore();
 
-  // Postage perforations (tiny notches around border)
   ctx.fillStyle = "#f4e8d7";
   for (let px = stX + 6; px < stX + stW - 4; px += 12) {
     ctx.beginPath();
@@ -184,18 +185,16 @@ function buildPostcardBackTexture(photo, thumbImg) {
     ctx.restore();
   }
 
-  ctx.fillStyle = "#8e1b3e";
+  ctx.fillStyle = "#7a2c3a";
   ctx.font = "600 10px 'Be Vietnam Pro', sans-serif";
   ctx.textAlign = "center";
   ctx.fillText("MEMORIES · 100¢", stX + stW / 2, stY + stH - 10);
 
-  // Circular Red Postmark overlapping stamp bottom-left corner with date
-  const pmX = stX - 18;
-  const pmY = stY + stH - 14;
+  // Circular Postmark
   ctx.save();
-  ctx.translate(pmX, pmY);
+  ctx.translate(stX - 18, stY + stH - 14);
   ctx.rotate(-0.18);
-  ctx.strokeStyle = "rgba(142, 27, 62, 0.72)";
+  ctx.strokeStyle = "rgba(138, 42, 58, 0.68)";
   ctx.lineWidth = 2.2;
   ctx.beginPath();
   ctx.arc(0, 0, 42, 0, Math.PI * 2);
@@ -204,7 +203,7 @@ function buildPostcardBackTexture(photo, thumbImg) {
   ctx.beginPath();
   ctx.arc(0, 0, 34, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = "rgba(142, 27, 62, 0.85)";
+  ctx.fillStyle = "rgba(138, 42, 58, 0.82)";
   ctx.font = "600 10px 'Be Vietnam Pro', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -215,8 +214,7 @@ function buildPostcardBackTexture(photo, thumbImg) {
   ctx.fillText("光達 ❤ 美蘭", 0, 16);
   ctx.restore();
 
-  // Horizontal postcard lines + Handwritten Bilingual Message
-  ctx.strokeStyle = "rgba(142, 27, 62, 0.14)";
+  ctx.strokeStyle = "rgba(138, 42, 58, 0.14)";
   ctx.lineWidth = 1.2;
   for (let ly = 264; ly <= 476; ly += 52) {
     ctx.beginPath();
@@ -226,17 +224,15 @@ function buildPostcardBackTexture(photo, thumbImg) {
   }
 
   ctx.textAlign = "center";
-  ctx.fillStyle = "#8e1b3e";
+  ctx.fillStyle = "#7a2c3a";
   ctx.font = "600 16px 'Cormorant Garamond', Georgia, serif";
   ctx.fillText(`POSTCARD · ${photo.displayDate || "100 DAYS"}`, W / 2, 224);
 
-  // Chinese handwritten title
-  ctx.fillStyle = "#4d1526";
+  ctx.fillStyle = "#4d1b24";
   ctx.font = "italic 600 32px 'Noto Serif TC', 'PingFang TC', serif";
   ctx.fillText(photo.titleZh || "我們的記憶", W / 2, 304);
 
-  // Vietnamese handwritten message wrapped cleanly if long
-  ctx.fillStyle = "#5f2334";
+  ctx.fillStyle = "#5f2832";
   ctx.font = "italic 600 24px 'Cormorant Garamond', 'Be Vietnam Pro', Georgia, serif";
   const words = (photo.titleVi || "Một khoảnh khắc đáng nhớ").split(" ");
   const lines = [];
@@ -251,132 +247,161 @@ function buildPostcardBackTexture(photo, thumbImg) {
     }
   }
   if (line) lines.push(line);
-  lines.slice(0, 3).forEach((ln, idx) => {
-    ctx.fillText(ln, W / 2, 356 + idx * 52);
-  });
+  lines.slice(0, 3).forEach((ln, idx) => ctx.fillText(ln, W / 2, 356 + idx * 52));
 
-  // Signature & heart wax signoff
-  ctx.fillStyle = "#b0224f";
+  ctx.fillStyle = "#92394a";
   ctx.font = "italic 600 22px 'Cormorant Garamond', serif";
   ctx.fillText(`— ${SITE_META.coupleZh} · 100 天紀念 —`, W / 2, 558);
 
   return makeThreeTexture(c, { srgb: true });
 }
 
-/** Gold foil stamped medallion texture for back of 66-tile Heart Collage (Scene 7) */
-export function buildHeartGoldFoilTexture() {
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext("2d");
-
-  const bg = ctx.createLinearGradient(0, 0, 512, 512);
-  bg.addColorStop(0, "#b87a18");
-  bg.addColorStop(0.28, "#ffeca6");
-  bg.addColorStop(0.55, "#dfa034");
-  bg.addColorStop(0.8, "#fff4c9");
-  bg.addColorStop(1, "#9c600d");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle brushed metal lines
-  ctx.strokeStyle = "rgba(120, 68, 8, 0.14)";
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 512; i += 4) {
-    ctx.beginPath();
-    ctx.moveTo(0, i);
-    ctx.lineTo(512, i + 12);
-    ctx.stroke();
-  }
-
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#4d1422";
-  ctx.font = "700 165px 'Cormorant Garamond', Georgia, serif";
-  ctx.fillText("100", 256, 236);
-  ctx.font = "600 40px 'Noto Serif TC', serif";
-  ctx.fillText("天 · 我們的記憶", 256, 338);
-
-  return makeThreeTexture(c, { srgb: true });
-}
-
-/** Shared canvas texture generator for glowing "100" 3D Gold Foil Emblem */
-export function buildGold100EmblemTexture() {
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 256;
-  const ctx = c.getContext("2d");
-  ctx.clearRect(0, 0, 512, 256);
-
-  const g = ctx.createLinearGradient(70, 30, 442, 226);
-  g.addColorStop(0, "#d49328");
-  g.addColorStop(0.25, "#fff4c2");
-  g.addColorStop(0.52, "#ebb044");
-  g.addColorStop(0.78, "#fffbe8");
-  g.addColorStop(1, "#b87616");
-
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.shadowColor = "rgba(255, 215, 130, 0.85)";
-  ctx.shadowBlur = 22;
-  ctx.fillStyle = g;
-  ctx.font = "700 184px 'Cormorant Garamond', Georgia, serif";
-  ctx.fillText("100", 256, 132);
-
-  return makeThreeTexture(c, { srgb: true });
-}
-
-/** Smooth round bokeh dot glow sprite texture for sparkling particle clouds */
+/** Warm cream-gold soft bokeh sprite texture (for dust, streetlamp glow & light-snow) */
 export function buildSparkleSpriteTexture() {
   const c = document.createElement("canvas");
   c.width = 64;
   c.height = 64;
   const ctx = c.getContext("2d");
   const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, "rgba(255, 255, 255, 1)");
-  g.addColorStop(0.26, "rgba(255, 244, 210, 0.92)");
-  g.addColorStop(0.6, "rgba(255, 190, 210, 0.32)");
-  g.addColorStop(1, "rgba(255, 190, 210, 0)");
+  g.addColorStop(0, "rgba(255, 250, 240, 1)");
+  g.addColorStop(0.28, "rgba(255, 226, 184, 0.88)");
+  g.addColorStop(0.62, "rgba(217, 178, 111, 0.24)");
+  g.addColorStop(1, "rgba(217, 178, 111, 0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
   return makeThreeTexture(c, { srgb: true });
 }
 
-/** Tiny glowing heart particle sprite texture */
-export function buildHeartSpriteTexture() {
+/** Soft blush sakura/rose petal sprite for slow romantic petal fall */
+export function buildPetalSpriteTexture() {
   const c = document.createElement("canvas");
   c.width = 64;
   c.height = 64;
   const ctx = c.getContext("2d");
   ctx.clearRect(0, 0, 64, 64);
   ctx.save();
-  ctx.translate(32, 34);
-  ctx.shadowColor = "rgba(255, 120, 165, 0.9)";
-  ctx.shadowBlur = 8;
-  ctx.fillStyle = "#ffffff";
+  ctx.translate(32, 32);
+  ctx.rotate(-0.3);
+  const g = ctx.createLinearGradient(0, -24, 0, 24);
+  g.addColorStop(0, "rgba(255, 232, 236, 0.96)");
+  g.addColorStop(0.6, "rgba(244, 182, 194, 0.92)");
+  g.addColorStop(1, "rgba(217, 146, 162, 0.78)");
+  ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.moveTo(0, 18);
-  ctx.bezierCurveTo(-24, 4, -22, -20, -9, -20);
-  ctx.bezierCurveTo(-3, -20, 0, -12, 0, -12);
-  ctx.bezierCurveTo(0, -12, 3, -20, 9, -20);
-  ctx.bezierCurveTo(22, -20, 24, 4, 0, 18);
-  ctx.closePath();
+  ctx.moveTo(0, -22);
+  ctx.bezierCurveTo(18, -14, 20, 12, 0, 22);
+  ctx.bezierCurveTo(-18, 12, -16, -14, 0, -22);
   ctx.fill();
   ctx.restore();
   return makeThreeTexture(c, { srgb: true });
 }
 
+/** Warm paper sky lantern sprite texture (`đèn trời` / Khổng Minh lantern) */
+export function buildLanternSpriteTexture() {
+  const c = document.createElement("canvas");
+  c.width = 96;
+  c.height = 128;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, 96, 128);
+
+  // Outer warm lantern halo
+  const halo = ctx.createRadialGradient(48, 66, 8, 48, 66, 48);
+  halo.addColorStop(0, "rgba(255, 236, 196, 0.85)");
+  halo.addColorStop(0.45, "rgba(255, 190, 108, 0.35)");
+  halo.addColorStop(1, "rgba(217, 150, 72, 0)");
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 96, 128);
+
+  // Paper lantern tapered body
+  const bodyG = ctx.createLinearGradient(48, 22, 48, 96);
+  bodyG.addColorStop(0, "#c85b3a");
+  bodyG.addColorStop(0.45, "#f49d56");
+  bodyG.addColorStop(0.85, "#ffe4ad");
+  bodyG.addColorStop(1, "#fff6df");
+  ctx.fillStyle = bodyG;
+  ctx.beginPath();
+  ctx.moveTo(30, 26);
+  ctx.quadraticCurveTo(48, 20, 66, 26);
+  ctx.quadraticCurveTo(72, 54, 62, 92);
+  ctx.lineTo(34, 92);
+  ctx.quadraticCurveTo(24, 54, 30, 26);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle horizontal bamboo rib lines
+  ctx.strokeStyle = "rgba(140, 48, 24, 0.28)";
+  ctx.lineWidth = 1.2;
+  for (const ry of [44, 62, 78]) {
+    ctx.beginPath();
+    ctx.moveTo(29, ry);
+    ctx.lineTo(67, ry);
+    ctx.stroke();
+  }
+
+  // Warm inner candle flame at base
+  const flame = ctx.createRadialGradient(48, 92, 1, 48, 92, 14);
+  flame.addColorStop(0, "rgba(255, 255, 245, 1)");
+  flame.addColorStop(0.5, "rgba(255, 220, 140, 0.8)");
+  flame.addColorStop(1, "rgba(255, 180, 90, 0)");
+  ctx.fillStyle = flame;
+  ctx.fillRect(30, 76, 36, 34);
+
+  return makeThreeTexture(c, { srgb: true });
+}
+
+/** Subtle wax seal coin texture ("100 天" embossed burgundy/gold medallion) */
+export function buildWaxEmblemTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, 256, 256);
+
+  const g = ctx.createRadialGradient(112, 108, 12, 128, 128, 122);
+  g.addColorStop(0, "#a83348");
+  g.addColorStop(0.65, "#7d1d30");
+  g.addColorStop(1, "#52101d");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(128, 128, 118, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(255, 226, 184, 0.65)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(128, 128, 98, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffe2b8";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "700 68px 'Cormorant Garamond', Georgia, serif";
+  ctx.fillText("100", 128, 118);
+  ctx.font = "600 26px 'Noto Serif TC', serif";
+  ctx.fillText("天", 128, 166);
+
+  return makeThreeTexture(c, { srgb: true });
+}
+
 /**
- * Shared Asset & Texture Pool loaded silently while user is on the Envelope screen
- * so all 26 full <=1024px WebPs, blurred DOF versions, chin overlays & postcard backs
- * are GPU-ready with zero hitches at playback time.
+ * Shared Photo & Texture Pool preloaded silently during Envelope screen.
+ * Caches full textures, blur textures, sampled HTMLImage elements (for GPU dust),
+ * and aspect-matched Polaroid geometries so zero faces are clipped or squished.
  */
 export function createMediaPool() {
-  const cache = new Map(); // id -> { fullTex, thumbTex, blurTex, frontChinTex, backTex, photo }
+  const cache = new Map();
   let preloadPromise = null;
   const sharedShadowTex = createDropShadowTexture();
-  const sharedPlaneGeo = new THREE.PlaneGeometry(1, 1.24, 16, 20);
-  const sharedShadowGeo = new THREE.PlaneGeometry(1.18, 1.44);
+
+  // Two Polaroid aspect ratios + two Borderless 2.5D ratios
+  const geos = {
+    portrait: new THREE.PlaneGeometry(1.0, 1.28, 12, 16),
+    landscape: new THREE.PlaneGeometry(1.18, 1.14, 14, 14),
+    fullPortrait: new THREE.PlaneGeometry(1.0, 1.46, 12, 16),
+    fullLandscape: new THREE.PlaneGeometry(1.16, 1.04, 14, 12),
+    shadowPortrait: new THREE.PlaneGeometry(1.16, 1.46),
+    shadowLandscape: new THREE.PlaneGeometry(1.34, 1.32),
+  };
 
   async function loadPhotoEntry(photo) {
     if (cache.has(photo.id)) return cache.get(photo.id);
@@ -389,10 +414,18 @@ export function createMediaPool() {
     const mainImg = fullImg || thumbImg;
     const fullTex = mainImg ? makeThreeTexture(mainImg, { srgb: true }) : null;
     const blurTex = blurImg ? makeThreeTexture(blurImg, { srgb: true }) : fullTex;
-    const frontChinTex = buildFrontChinTexture(photo, FEATURED_SET.has(photo.id));
+    const frontChinTex = buildFrontChinTexture(photo);
     const backTex = buildPostcardBackTexture(photo, thumbImg || mainImg);
 
-    const entry = { photo, fullTex, blurTex, frontChinTex, backTex };
+    const entry = {
+      photo,
+      mainImg,
+      thumbImg: thumbImg || mainImg,
+      fullTex,
+      blurTex,
+      frontChinTex,
+      backTex,
+    };
     cache.set(photo.id, entry);
     return entry;
   }
@@ -400,43 +433,67 @@ export function createMediaPool() {
   function preloadAll() {
     if (preloadPromise) return preloadPromise;
     preloadPromise = (async () => {
-      // Load in gentle parallel batches of 6 so envelope thread stays butter smooth
       for (let i = 0; i < ALL_PHOTOS.length; i += 6) {
-        const batch = ALL_PHOTOS.slice(i, i + 6);
-        await Promise.all(batch.map((p) => loadPhotoEntry(p)));
+        await Promise.all(ALL_PHOTOS.slice(i, i + 6).map((p) => loadPhotoEntry(p)));
       }
       return cache;
     })();
     return preloadPromise;
   }
 
-  function createPolaroidCard(photo, { enableBack = true, enableShadow = true } = {}) {
+  function getWindowAspect(isLandscape, borderless) {
+    if (borderless) {
+      return isLandscape ? 1.16 / 1.04 : 1.0 / 1.46;
+    }
+    const cardW = isLandscape ? 1.18 : 1.0;
+    const cardH = isLandscape ? 1.14 : 1.28;
+    return (cardW * 0.864) / (cardH * 0.712);
+  }
+
+  function createPolaroidCard(photo, { enableBack = true, enableShadow = true, borderless = false } = {}) {
     const data = cache.get(photo.id) || {};
     const group = new THREE.Group();
+    const isLandscape = photo.orientation === "landscape";
+    const planeGeo = borderless
+      ? isLandscape
+        ? geos.fullLandscape
+        : geos.fullPortrait
+      : isLandscape
+        ? geos.landscape
+        : geos.portrait;
+    const winAspect = getWindowAspect(isLandscape, borderless);
+    const cover = computeCoverUv(photo, winAspect);
 
     const frontMat = new THREE.ShaderMaterial({
       uniforms: {
         uPhotoTex: { value: data.fullTex },
         uBlurTex: { value: data.blurTex },
         uChinTex: { value: data.frontChinTex },
+        uUvScale: { value: cover.scale },
+        uUvOffset: { value: cover.offset },
+        uFocus: { value: cover.focus },
+        uParallax: { value: new THREE.Vector2(0, 0) },
+        uBorderless: { value: borderless ? 1.0 : 0.0 },
         uBend: { value: 0 },
         uFlutter: { value: 0 },
         uCurl: { value: 0 },
         uTime: { value: 0 },
         uDofMix: { value: 0 },
         uDevelop: { value: 1 },
-        uDissolve: { value: 0 },
+        uMelt: { value: 0 },
         uOpacity: { value: 1 },
         uRimGlow: { value: 0 },
-        uGlowColor: { value: new THREE.Color("#ffd580") },
+        uGlowColor: { value: new THREE.Color("#ffe2b8") },
+        uDarkTint: { value: 0 },
       },
       vertexShader: POLAROID_FRONT_VERT,
       fragmentShader: POLAROID_FRONT_FRAG,
       transparent: true,
+      depthWrite: !borderless,
       side: enableBack ? THREE.FrontSide : THREE.DoubleSide,
     });
 
-    const frontMesh = new THREE.Mesh(sharedPlaneGeo, frontMat);
+    const frontMesh = new THREE.Mesh(planeGeo, frontMat);
     group.add(frontMesh);
 
     let backMat = null;
@@ -449,29 +506,28 @@ export function createMediaPool() {
           uCurl: frontMat.uniforms.uCurl,
           uTime: frontMat.uniforms.uTime,
           uOpacity: frontMat.uniforms.uOpacity,
-          uDissolve: frontMat.uniforms.uDissolve,
-          uIsGoldFoil: { value: 0 },
         },
         vertexShader: POLAROID_FRONT_VERT,
         fragmentShader: POSTCARD_BACK_FRAG,
         transparent: true,
         side: THREE.BackSide,
       });
-      const backMesh = new THREE.Mesh(sharedPlaneGeo, backMat);
+      const backMesh = new THREE.Mesh(planeGeo, backMat);
       backMesh.position.z = -0.002;
       group.add(backMesh);
     }
 
     let shadowMesh = null;
-    if (enableShadow) {
+    if (enableShadow && !borderless) {
+      const sGeo = isLandscape ? geos.shadowLandscape : geos.shadowPortrait;
       const sMat = new THREE.MeshBasicMaterial({
         map: sharedShadowTex,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.42,
         depthWrite: false,
       });
-      shadowMesh = new THREE.Mesh(sharedShadowGeo, sMat);
-      shadowMesh.position.set(0.05, -0.06, -0.04);
+      shadowMesh = new THREE.Mesh(sGeo, sMat);
+      shadowMesh.position.set(0.04, -0.05, -0.03);
       group.add(shadowMesh);
     }
 
@@ -482,15 +538,32 @@ export function createMediaPool() {
       backMat,
       shadowMesh,
       photo,
+      borderless,
+      winAspect,
       setOpacity(val) {
         frontMat.uniforms.uOpacity.value = val;
-        if (shadowMesh) shadowMesh.material.opacity = val * 0.45;
+        if (shadowMesh) shadowMesh.material.opacity = val * 0.42;
       },
       syncUniforms(entry) {
         if (!entry) return;
+        const p = entry.photo;
+        const land = p.orientation === "landscape";
+        const newGeo = borderless
+          ? land
+            ? geos.fullLandscape
+            : geos.fullPortrait
+          : land
+            ? geos.landscape
+            : geos.portrait;
+        if (frontMesh.geometry !== newGeo) frontMesh.geometry = newGeo;
+        const wAspect = getWindowAspect(land, borderless);
+        const uvInfo = computeCoverUv(p, wAspect);
         frontMat.uniforms.uPhotoTex.value = entry.fullTex;
         frontMat.uniforms.uBlurTex.value = entry.blurTex;
         frontMat.uniforms.uChinTex.value = entry.frontChinTex;
+        frontMat.uniforms.uUvScale.value.copy(uvInfo.scale);
+        frontMat.uniforms.uUvOffset.value.copy(uvInfo.offset);
+        frontMat.uniforms.uFocus.value.copy(uvInfo.focus);
         if (backMat) backMat.uniforms.uBackTex.value = entry.backTex;
       },
     };
@@ -500,6 +573,6 @@ export function createMediaPool() {
     preloadAll,
     getEntry: (id) => cache.get(id),
     createPolaroidCard,
-    isFeatured: (id) => FEATURED_SET.has(id),
+    getWindowAspect,
   };
 }
