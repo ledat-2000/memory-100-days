@@ -193,23 +193,29 @@ export function initFilmstrip(rootEl, { onFrameChange } = {}) {
   let activeHighlightEl = null;
   let lastIntK = -1;
   let isClimax = false;
+  let barFillEl = rootEl.querySelector("#film-compact-fill");
 
-  function setProgress(floatK) {
+  function setProgress(floatK, expanded = false) {
     const clampedK = Math.max(0, Math.min(TOTAL_MILESTONE_DAYS, floatK));
     const tx = halfViewport - (clampedK + 0.5) * cellStride;
     trackEl.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
+    if (barFillEl) {
+      barFillEl.style.transform = `scaleX(${Math.max(0.01, clampedK / TOTAL_MILESTONE_DAYS).toFixed(4)})`;
+    }
+
+    rootEl.classList.toggle("is-expanded", Boolean(expanded || isClimax));
 
     const roundedK = Math.round(clampedK);
     if (roundedK !== lastIntK) {
       lastIntK = roundedK;
       if (dayZhEl) dayZhEl.textContent = `第 ${roundedK} 天`;
-      if (dayViEl) dayViEl.textContent = `Ngày thứ ${roundedK}`;
+      if (dayViEl) dayViEl.textContent = `Ngày ${roundedK}`;
       onFrameChange?.(roundedK, clampedK);
     }
 
     hydrateAhead(clampedK);
 
-    // Highlight and pulse (scale 1.15) photo/special frames cleanly while crossing center lens
+    // Highlight and pulse photo/special frames cleanly while crossing center lens
     const nearestEl = frameEls[roundedK];
     const isFeatured =
       roundedK === 0 ||

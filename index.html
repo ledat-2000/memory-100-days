@@ -3,120 +3,169 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#120709" />
+    <meta name="theme-color" content="#090407" />
     <title>我們的記憶 · 100天紀念 | 光達 ❤ 美蘭</title>
     <meta
       name="description"
-      content="Kỷ niệm 100 ngày yêu nhau của Quang Đạt ❤ Mỹ Lan (2026.09.09 — 2026.12.18) — Thước phim ký ức tự động & Khung ảnh 3D."
+      content="Kỷ niệm 100 ngày yêu nhau của Quang Đạt ❤ Mỹ Lan (2026.09.09 — 2026.12.18) — Phim ngắn 3D WebGL & Khung ảnh kỹ thuật số."
     />
 
-    <!-- Preload lightweight Hero thumb for instant mobile LCP -->
     <link rel="preload" as="image" href="assets/thumb/p16.webp" type="image/webp" fetchpriority="high" />
 
-    <!-- Non-render-blocking editorial fonts with swap fallback -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Noto+Serif+TC:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Noto+Serif+TC:wght@500;600;700&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media='all'"
     />
     <noscript>
       <link
-        href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Noto+Serif+TC:wght@500;600;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Noto+Serif+TC:wght@500;600;700&display=swap"
         rel="stylesheet"
       />
     </noscript>
   </head>
   <body>
-    <!-- Deep Burgundy Wine Atmosphere synced with Polaroid QR (Bokeh + 0.05 Film Grain + Vignette) -->
-    <div class="wine-atmosphere" aria-hidden="true">
-      <div class="wine-bokeh bokeh-pink-tl"></div>
-      <div class="wine-bokeh bokeh-gold-tr"></div>
-      <div class="wine-bokeh bokeh-pink-bl"></div>
-      <div class="wine-bokeh bokeh-gold-br"></div>
-      <div class="wine-grain"></div>
-      <div class="wine-vignette"></div>
-    </div>
-    <canvas id="particle-canvas" aria-hidden="true"></canvas>
+    <!-- WebGL Three.js Fullscreen Cinema & Digital Frame Canvas -->
+    <canvas id="webgl-canvas" aria-hidden="true"></canvas>
 
-    <!-- Primary BGM Audio Element (Crossfade controller clones second deck dynamically) -->
+    <!-- Hidden inline-safe Video element feeding Three.js VideoTexture cleanly on iOS & Android -->
+    <video
+      id="movie-video-src"
+      class="gl-video-source"
+      src="assets/v01.mp4"
+      poster="assets/v01_poster.webp"
+      autoplay
+      muted
+      playsinline
+      webkit-playsinline="true"
+      loop
+      preload="metadata"
+      aria-hidden="true"
+    ></video>
+
+    <!-- Primary BGM Audio Element (Crossfade & 40-150Hz WebAudio Analyser) -->
     <audio id="bgm-audio" playsinline preload="metadata">
       <source src="audio/bgm.m4a" type="audio/mp4" />
       <source src="audio/bgm.mp3" type="audio/mpeg" />
     </audio>
 
     <main id="app-main" class="app-shell">
-      <!-- SCREEN 1: Wax-Sealed Burgundy Envelope (Single Required User Tap) -->
+      <!-- SCREEN 1: Minimal Burgundy Wine Wax Envelope ("100 天", "我們的記憶", "光達 ❤ 美蘭", "打開 · Mở quà") -->
       <section id="screen-envelope" class="screen-layer screen-envelope is-active">
-        <div class="envelope-top-meta">
-          <span class="pill-dot" aria-hidden="true"></span>
-          <span id="envelope-date-range">2026.09.09 — 2026.12.18</span>
-          <span class="meta-sep">·</span>
-          <span id="envelope-days-pill">Ngày thứ <strong id="envelope-day-count" class="foil-100">100</strong></span>
+        <div class="wine-atmosphere" aria-hidden="true">
+          <div class="wine-bokeh bokeh-pink-tl"></div>
+          <div class="wine-bokeh bokeh-gold-tr"></div>
+          <div class="wine-grain"></div>
+          <div class="wine-vignette"></div>
         </div>
 
         <div class="envelope-stage">
-          <!-- Fanned Memory Preview Stack peeking from behind envelope -->
           <div class="envelope-back-polaroids" aria-hidden="true">
-            <img
-              class="env-peek env-peek-left"
-              src="assets/thumb/p14.webp"
-              alt=""
-              width="400"
-              height="300"
-              decoding="async"
-            />
-            <img
-              class="env-peek env-peek-right"
-              src="assets/thumb/p16.webp"
-              alt="Quang Đạt và Mỹ Lan"
-              width="400"
-              height="300"
-              fetchpriority="high"
-              decoding="sync"
-            />
+            <img class="env-peek env-peek-left" src="assets/thumb/p14.webp" alt="" width="400" height="300" decoding="async" />
+            <img class="env-peek env-peek-right" src="assets/thumb/p16.webp" alt="Quang Đạt và Mỹ Lan" width="400" height="300" fetchpriority="high" decoding="sync" />
           </div>
 
           <div class="wax-envelope-card" id="wax-envelope-card">
             <div class="envelope-washi" aria-hidden="true"></div>
             <div class="envelope-flap" aria-hidden="true"></div>
 
-            <!-- Gold-foil Stamped "100" Wax Seal -->
             <div class="wax-seal-medallion" aria-hidden="true">
               <span class="wax-seal-num foil-100">100</span>
               <span class="wax-seal-unit">天</span>
             </div>
 
             <div class="envelope-letter-face">
-              <p class="envelope-to">Gửi Mỹ Lan · 致親愛的美蘭</p>
               <h1 class="envelope-title-zh">我們的記憶</h1>
-              <p class="envelope-title-vi">Một trăm ngày thương nhớ · 光達 ❤ 美蘭</p>
-              <p class="envelope-quote">
-                “Chỉ cần cùng em thì cho dẫu bước tới đâu — đều như nơi ta bắt đầu yêu.”
-              </p>
+              <p class="envelope-couple">光達 ❤ 美蘭</p>
 
               <button type="button" id="btn-open-envelope" class="btn-open-envelope">
-                <span class="btn-icon" aria-hidden="true">♪</span>
-                <span>打開我們的記憶 · Chạm Để Bắt Đầu</span>
+                <span>打開 · Mở quà</span>
               </button>
-              <p class="envelope-autoplay-note">Chạm 1 lần để mở nhạc &amp; tự động phát toàn bộ hành trình</p>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- SCREEN 2: Autonomous 30s Cinema Stage + Bottom 35mm Filmstrip -->
-      <section id="screen-movie" class="screen-layer screen-movie" hidden>
-        <div id="cinema-stage" class="cinema-stage"></div>
+      <!-- CINEMA OVERLAYS (Minimal, No Pills, Only Momentary Chapter Title + Firefly Date + Climax Bottom Text) -->
+      <section id="cinema-ui-layer" class="cinema-ui-layer" hidden>
+        <!-- Scene 1 Firefly Stroke Handwriting "2026.09.09" -->
+        <svg id="firefly-date-svg" class="firefly-date-svg" viewBox="0 0 360 90" aria-hidden="true" hidden>
+          <text
+            id="firefly-date-text"
+            x="180"
+            y="50"
+            text-anchor="middle"
+            dominant-baseline="central"
+            fill="none"
+            stroke="#ffe4a8"
+            stroke-width="1.6"
+            stroke-dasharray="520"
+            stroke-dashoffset="520"
+            font-family="'Cormorant Garamond', Georgia, serif"
+            font-style="italic"
+            font-weight="600"
+            font-size="44"
+            letter-spacing="4"
+          >2026.09.09</text>
+        </svg>
 
-        <!-- 35mm Perforated Filmstrip (Bottom ~13dvh, 101 Frames k = 0..100) -->
-        <aside id="filmstrip-dock" class="filmstrip-dock" aria-label="Cuộn phim 100 ngày ký ức">
-          <div class="filmstrip-counter-pill" id="filmstrip-counter-pill">
-            <span class="film-counter-zh" id="film-day-zh">第 0 天</span>
-            <span class="film-counter-sep" aria-hidden="true">·</span>
-            <span class="film-counter-vi" id="film-day-vi">Ngày thứ 0</span>
+        <!-- Center Chapter Title Card (Shows 1.5s on enter, then dissolves softly) -->
+        <div id="chapter-title-overlay" class="chapter-title-overlay" hidden>
+          <h2 id="chapter-overlay-zh" class="chapter-overlay-zh"></h2>
+          <p id="chapter-overlay-vi" class="chapter-overlay-vi"></p>
+        </div>
+
+        <!-- Climax 100 Days Bottom Title (Strictly positioned BELOW hero & "100", zero face overlap) -->
+        <div id="climax-bottom-overlay" class="climax-bottom-overlay" hidden>
+          <div class="climax-fast-count" id="climax-fast-count">100</div>
+          <h2 class="climax-happy-zh">100 天快樂</h2>
+          <p class="climax-happy-vi">Kỷ niệm 100 ngày yêu nhau · 2026.09.09 — 2026.12.18</p>
+        </div>
+
+        <!-- Finale Handwriting & Pulsing Heart Below Hero p16 -->
+        <div id="finale-overlay" class="finale-overlay" hidden>
+          <svg class="finale-write-svg" viewBox="0 0 300 72" aria-label="我愛你">
+            <text
+              id="finale-write-text"
+              x="150"
+              y="38"
+              text-anchor="middle"
+              dominant-baseline="central"
+              fill="#faf3ec"
+              fill-opacity="0"
+              stroke="#ffd4de"
+              stroke-width="1.3"
+              stroke-dasharray="420"
+              stroke-dashoffset="420"
+              font-family="'Noto Serif TC', 'PingFang TC', Georgia, serif"
+              font-weight="600"
+              font-size="46"
+              letter-spacing="10"
+            >我愛你</text>
+          </svg>
+          <p class="finale-sub-vi">Anh yêu em · Mãi bên nhau như ngày đầu</p>
+          <div id="finale-beating-heart" class="finale-beating-heart" aria-hidden="true">❤</div>
+        </div>
+
+        <!-- Subtle Digital Photo Frame Bottom Hint (When in Frame Mode after Movie) -->
+        <div id="frame-status-bar" class="frame-status-bar" hidden>
+          <span id="frame-status-caption">Kéo nhẹ để xoay · Chạm để xem thiệp</span>
+          <span class="frame-status-sep">·</span>
+          <span id="frame-cycle-timer">60s</span>
+        </div>
+
+        <!-- Slim 8% Height 60%-Translucent Filmstrip (Expands ONLY on Chapter Transition / Climax; collapses to thin progress bar otherwise) -->
+        <aside id="filmstrip-dock" class="filmstrip-dock" aria-label="Tiến trình 100 ngày">
+          <div class="filmstrip-compact-bar" id="filmstrip-compact-bar">
+            <div class="compact-track">
+              <div class="compact-fill" id="film-compact-fill"></div>
+            </div>
+            <span class="compact-day-label">
+              <span id="film-day-zh">第 0 天</span> · <span id="film-day-vi">Ngày 0</span>
+            </span>
           </div>
 
           <div class="filmstrip-body" id="film-viewport">
@@ -128,44 +177,19 @@
         </aside>
       </section>
 
-      <!-- SCREEN 3: Autonomous Digital Photo Frame Mode (3D Wall + Auto Flip + 60s Replay Loop) -->
-      <section id="screen-frame" class="screen-layer screen-frame" hidden></section>
+      <!-- FALLBACK CSS 3D STAGE (Automatically activated if device measures < 30 FPS or ?fallback=css) -->
+      <section id="css-fallback-stage" class="screen-layer css-fallback-stage" hidden></section>
     </main>
 
-    <!-- Corner Floating Controls (Always Accessible After Opening) -->
+    <!-- Auto-Hiding Controls (Hidden during movie; reveal for 3s when user taps screen) -->
     <div id="corner-controls" class="corner-controls" hidden>
-      <button type="button" id="btn-replay-movie" class="corner-pill" aria-label="Xem lại thước phim từ đầu">
-        <span aria-hidden="true">↺</span>
-        <span>再看一次 · Xem lại</span>
+      <button type="button" id="btn-replay-movie" class="corner-pill" aria-label="Xem lại phim">
+        <span>↺ 再看一次 · Xem lại</span>
       </button>
-      <button type="button" id="btn-audio-toggle" class="corner-pill corner-audio" aria-label="Tắt/Bật nhạc nền">
-        <span id="corner-audio-icon" aria-hidden="true">❚❚</span>
-      </button>
-      <button type="button" id="btn-motion-toggle" class="corner-pill corner-motion" aria-label="Bật hoặc tạm dừng hiệu ứng chuyển động">
-        <span id="corner-motion-label">Chuyển động</span>
+      <button type="button" id="btn-audio-toggle" class="corner-pill corner-audio" aria-label="Tắt/Bật nhạc">
+        <span id="corner-audio-icon">❚❚</span>
       </button>
     </div>
-
-    <!-- Modal Lightbox for Inspecting Paused Digital Frame Photos -->
-    <dialog id="lightbox" class="lightbox-dialog" closedby="any" aria-labelledby="lightbox-title-zh">
-      <form method="dialog" class="lightbox-close-row">
-        <span id="lightbox-counter" class="lightbox-counter">1 / 26</span>
-        <button type="submit" class="lightbox-close-btn" aria-label="Đóng ảnh phóng to">✕</button>
-      </form>
-      <div class="lightbox-media-wrap">
-        <img id="lightbox-img" alt="" decoding="async" />
-      </div>
-      <div class="lightbox-meta">
-        <span id="lightbox-date" class="lightbox-date"></span>
-        <h3 id="lightbox-title-zh" class="lightbox-title-zh"></h3>
-        <p id="lightbox-title-vi" class="lightbox-title-vi"></p>
-        <p id="lightbox-note" class="lightbox-note"></p>
-      </div>
-      <div class="lightbox-nav">
-        <button type="button" id="lightbox-prev" class="lightbox-nav-btn">← Trước</button>
-        <button type="button" id="lightbox-next" class="lightbox-nav-btn">Sau →</button>
-      </div>
-    </dialog>
 
     <script type="module" src="/src/main.js"></script>
   </body>

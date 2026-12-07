@@ -25,6 +25,7 @@ const MANIFEST_OUT_PATH = path.join(PROJECT_ROOT, "src", "media-manifest.json");
 const PUBLIC_DIR = path.join(PROJECT_ROOT, "public");
 const FULL_DIR = path.join(PUBLIC_DIR, "assets", "full");
 const THUMB_DIR = path.join(PUBLIC_DIR, "assets", "thumb");
+const BLUR_DIR = path.join(PUBLIC_DIR, "assets", "blur");
 const JPG_DIR = path.join(PUBLIC_DIR, "assets", "jpg");
 const AUDIO_OUT_DIR = path.join(PUBLIC_DIR, "audio");
 
@@ -78,6 +79,7 @@ async function processPhoto(photo, isHero) {
   const inputPath = path.join(SOURCE_WEB_DIR, photo.file);
   const fullOut = path.join(FULL_DIR, `${photo.id}.webp`);
   const thumbOut = path.join(THUMB_DIR, `${photo.id}.webp`);
+  const blurOut = path.join(BLUR_DIR, `${photo.id}.webp`);
 
   // Check source existence (never mutate source)
   const rawBuffer = await readFile(inputPath);
@@ -90,16 +92,22 @@ async function processPhoto(photo, isHero) {
   }
 
   const fullPipeline = sharp(orientedBuffer)
-    .resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true })
+    .resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 82, effort: 5 });
 
   const thumbPipeline = sharp(orientedBuffer)
     .resize({ width: 400, height: 400, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 78, effort: 5 });
 
-  const [fullInfo, thumbInfo, stats] = await Promise.all([
+  const blurPipeline = sharp(orientedBuffer)
+    .resize({ width: 220, height: 220, fit: "inside", withoutEnlargement: true })
+    .blur(4.5)
+    .webp({ quality: 72, effort: 4 });
+
+  const [fullInfo, thumbInfo, , stats] = await Promise.all([
     fullPipeline.toFile(fullOut),
     thumbPipeline.toFile(thumbOut),
+    blurPipeline.toFile(blurOut),
     sharp(orientedBuffer).resize(64, 64, { fit: "cover" }).stats(),
   ]);
 
@@ -107,7 +115,7 @@ async function processPhoto(photo, isHero) {
   if (isHero) {
     const heroJpgOut = path.join(JPG_DIR, `${photo.id}.jpg`);
     await sharp(orientedBuffer)
-      .resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true })
+      .resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 82, mozjpeg: true })
       .toFile(heroJpgOut);
     fallbackJpg = `assets/jpg/${photo.id}.jpg`;
@@ -127,6 +135,7 @@ async function processPhoto(photo, isHero) {
     objectPosition: photo.objectPosition || "50% 50%",
     fullSrc: `assets/full/${photo.id}.webp`,
     thumbSrc: `assets/thumb/${photo.id}.webp`,
+    blurSrc: `assets/blur/${photo.id}.webp`,
     fallbackJpg,
     moodColor: computeMoodHex(stats),
     fullBytes: fullInfo.size,
@@ -272,6 +281,7 @@ async function main() {
   await Promise.all([
     mkdir(FULL_DIR, { recursive: true }),
     mkdir(THUMB_DIR, { recursive: true }),
+    mkdir(BLUR_DIR, { recursive: true }),
     mkdir(JPG_DIR, { recursive: true }),
     mkdir(AUDIO_OUT_DIR, { recursive: true }),
   ]);

@@ -1,65 +1,39 @@
 {
-  "project": "memory-qr",
-  "title": "我們的記憶 · 100天紀念 (光達 ❤ 美蘭)",
-  "root": "/Users/dat/Desktop/memory-qr",
-  "sourceDir": "/Users/dat/Desktop/我們的記憶",
+  "project": "memory-qr-cinematic",
+  "branch": "main",
   "status": "done",
-  "deployedUrl": "https://ledat-2000.github.io/memory-100-days/",
+  "title": "我們的記憶 · WebGL 3D Short Film Upgrade (光達 ❤ 美蘭)",
+  "root": "/Users/dat/Desktop/memory-qr",
   "repoUrl": "https://github.com/ledat-2000/memory-100-days",
-  "dates": {
-    "START_DATE": "2026-09-09",
-    "ANNIVERSARY_DATE": "2026-12-18",
-    "displayRange": "2026.09.09 — 2026.12.18",
-    "timezone": "Asia/Taipei"
-  },
+  "deployedUrl": "https://ledat-2000.github.io/memory-100-days/",
   "groups": {
     "sequential": [
       {
-        "id": "seq_01_dates_and_tests",
-        "name": "Chuẩn hóa nguồn ngày duy nhất src/dates.js (2026-09-09 -> 2026-12-18) + test Asia/Taipei",
-        "status": "done",
-        "outputs": ["src/dates.js", "src/config.js", "src/photos.json", "scripts/test-dates.mjs", "README.md"]
-      },
-      {
-        "id": "seq_02_optional_media_check",
-        "name": "Kiểm tra tùy chọn chữ viết tay (chu-viet-tay.*) và giọng nói (giong-noi.*) trong thư mục nguồn",
-        "status": "done",
-        "metadata": {
-          "HANDWRITING_ENABLED": false,
-          "VOICE_ENABLED": false
-        }
+        "id": "seq_01_branch_and_three",
+        "name": "Tạo nhánh git cinematic, cài three, chuẩn hóa WebAudio bass 40-150Hz & bảng màu 7 chương",
+        "status": "done"
       }
     ],
     "parallel": [
       {
-        "id": "par_01_polaroid_qr",
-        "name": "Thiết kế lại Polaroid QR 1600x2000 PNG, PDF in 10x12.5cm, Story 1080x1920 + 5 test jsQR",
-        "status": "done",
-        "outputs": ["scripts/make-qr.mjs", "qr/qr-love.png", "qr/qr-love.pdf", "qr/qr-love-story.png"]
+        "id": "par_01_textures_cards",
+        "name": "Bộ dựng texture <=1024px, mặt trước tráng ảnh + viền giấy + mặt sau bưu thiếp tem/bưu điện/washi",
+        "status": "done"
       },
       {
-        "id": "par_02_audio_crossfade_and_voice_hook",
-        "name": "Nâng cấp src/audio.js crossfade loop 1.5s + hook VOICE_ENABLED ducking 15% & RMS AnalyserNode",
-        "status": "done",
-        "outputs": ["src/audio.js"]
+        "id": "par_02_shaders_postfx",
+        "name": "Custom shaders: Vertex uốn giấy, Developing Polaroid, Projector volumetric beam, Bloom/Grain/CA/Transitions",
+        "status": "done"
       },
       {
-        "id": "par_03_filmstrip_101_frames",
-        "name": "Xây dựng dải phim 35mm 101 khung (k=0..100), bộ đếm N ngày, pulse scale 1.15, pháo tim",
-        "status": "done",
-        "outputs": ["src/filmstrip.js", "src/particles.js"]
+        "id": "par_03_scenes_and_frame",
+        "name": "Biên đạo 9 cảnh WebGL (0..8) không lặp + Chế độ Khung ảnh kỹ thuật số 3D & Auto-FPS fallback",
+        "status": "done"
       },
       {
-        "id": "par_04_cinema_and_digital_frame",
-        "name": "Trang tự chạy 1 chạm + Wake Lock + Khung ảnh kỹ thuật số 3D tự lật & lặp 60s",
-        "status": "done",
-        "outputs": ["index.html", "src/style.css", "src/cinema.js", "src/wall.js", "src/main.js"]
-      },
-      {
-        "id": "par_05_qa_and_redeploy",
-        "name": "Kiểm định 390x844 Playwright, Lighthouse >= 85, quét grep 09.15/12.24, deploy GitHub Pages",
-        "status": "done",
-        "outputs": ["scripts/qa.mjs", "output/qa_sheet.jpg", "output/qa_report.json"]
+        "id": "par_04_minimal_ui_qa",
+        "name": "UI điện ảnh tối giản (1 chạm, auto-hide 3s, 8% filmstrip), quay video toàn bộ phim & đo FPS từng cảnh",
+        "status": "done"
       }
     ]
   }
