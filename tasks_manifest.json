@@ -3,7 +3,9 @@
   "title": "我們的記憶 · 100天紀念 (光達 ❤ 美蘭)",
   "root": "/Users/dat/Desktop/memory-qr",
   "sourceDir": "/Users/dat/Desktop/我們的記憶",
-  "status": "awaiting_user_checkpoint_3_deploy",
+  "status": "done",
+  "deployedUrl": "https://ledat-2000.github.io/memory-100-days/",
+  "repoUrl": "https://github.com/ledat-2000/memory-100-days",
   "groups": {
     "sequential": [
       {
@@ -86,8 +88,18 @@
       {
         "id": "par_05_deploy_and_qr",
         "name": "Điểm dừng 3 hỏi nơi đăng -> Deploy -> Tạo QR trái tim (qrcode) -> Quét kiểm định bằng jsQR",
-        "status": "waiting_user",
-        "outputs": ["scripts/make-qr.mjs"]
+        "status": "done",
+        "outputs": [
+          "scripts/make-qr.mjs",
+          "output/memory-qr-heart.png",
+          "output/memory-qr-heart.svg",
+          "output/live_verify.png"
+        ],
+        "metadata": {
+          "url": "https://ledat-2000.github.io/memory-100-days/",
+          "jsQRVerifiedFull": true,
+          "jsQRVerified480px": true
+        }
       }
     ]
   }
