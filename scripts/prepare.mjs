@@ -116,8 +116,9 @@ async function processPhoto(photo, isHero) {
   return {
     id: photo.id,
     chapter: photo.chapter,
-    date: photo.date,
-    displayDate: photo.displayDate,
+    date: photo.date || "",
+    displayDate: photo.displayDate || "",
+    frameOffset: typeof photo.frameOffset === "number" ? photo.frameOffset : null,
     width: fullInfo.width,
     height: fullInfo.height,
     thumbWidth: thumbInfo.width,

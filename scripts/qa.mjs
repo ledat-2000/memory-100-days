@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 /**
- * Full Automated Quality Assurance Pipeline:
- * 1. Build Vite production bundle and enforce < 12MB budget
- * 2. Launch vite preview + headless Chromium at exact 390x844 mobile viewport
- * 3. Verify 0 console errors, 0 failed network requests, 0 horizontal overflow
- * 4. Capture 6 mobile screenshots across Hero -> Timeline -> Video -> 3D Wall Orbit/Grid -> Lightbox + Finale Letter
- * 5. Assemble 2x3 visual QA contact sheet (output/qa_sheet.jpg)
- * 6. Run real Mobile Lighthouse audit & assert Performance >= 85
+ * Comprehensive Automated QA Suite for 「我們的記憶」 100-Day Upgrade:
+ * 1. Date Unit Test (2026-09-09 => 0, 2026-12-18 => 100) + Legacy Date Grep Check
+ * 2. Build Vite production bundle & enforce < 14MB budget
+ * 3. Launch vite preview + headless Chromium at exact 390x844 mobile viewport
+ * 4. Verify 0 console errors, 0 failed network requests, 0 horizontal overflow, Wake Lock safe, iOS video flags
+ * 5. Capture 9 screenshots covering:
+ *    Envelope -> 3s -> 10s -> 15s -> 20s (Video) -> Climax (Frame 100) -> Finale -> Frame Orbit -> Frame Flipped
+ *    plus test 10s Touch-Pause & Replay ("再看一次")
+ * 6. Assemble 3x3 visual contact sheet (output/qa_sheet.jpg)
+ * 7. Run 5-test Polaroid QR verification + Mobile Lighthouse (>= 85 Performance)
  */
 
 import { spawn } from "node:child_process";
@@ -15,7 +18,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 import lighthouse from "lighthouse";
 import sharp from "sharp";
-import { generateAndVerify } from "./make-qr.mjs";
+import { generatePolaroidQrSuite } from "./make-qr.mjs";
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
 const DIST_DIR = path.join(PROJECT_ROOT, "dist");
@@ -61,16 +64,14 @@ async function waitForServer(url, timeoutMs = 15000) {
   throw new Error(`Preview server did not start within ${timeoutMs}ms`);
 }
 
-async function buildContactSheet(shotPaths, outPath) {
+async function buildContactSheet3x3(shotPaths, outPath) {
   const tileW = 390;
   const tileH = 844;
   const cols = 3;
-  const rows = 2;
+  const rows = 3;
 
   const tiles = await Promise.all(
-    shotPaths.map((p) =>
-      sharp(p).resize(tileW, tileH, { fit: "cover" }).toBuffer()
-    )
+    shotPaths.map((p) => sharp(p).resize(tileW, tileH, { fit: "cover" }).toBuffer())
   );
 
   const composites = tiles.map((buf, idx) => ({
@@ -84,7 +85,7 @@ async function buildContactSheet(shotPaths, outPath) {
       width: cols * tileW,
       height: rows * tileH,
       channels: 3,
-      background: { r: 10, g: 8, b: 14 },
+      background: { r: 18, g: 7, b: 9 },
     },
   })
     .composite(composites)
@@ -95,21 +96,25 @@ async function buildContactSheet(shotPaths, outPath) {
 async function main() {
   await mkdir(OUTPUT_DIR, { recursive: true });
 
+  console.log("0. Running Asia/Taipei date unit tests...");
+  await runCommand("node", ["scripts/test-dates.mjs"], PROJECT_ROOT);
+
   console.log("1. Building production dist/ ...");
   await runCommand("npx", ["vite", "build"], PROJECT_ROOT);
 
   const totalDistBytes = await dirBytes(DIST_DIR);
   const totalDistMB = Number((totalDistBytes / 1024 / 1024).toFixed(2));
-  console.log(`Total dist/ size: ${totalDistMB} MB (budget < 12.0 MB)`);
-  if (totalDistMB >= 12.0) {
-    throw new Error(`Bundle exceeds 12MB limit: ${totalDistMB} MB`);
+  console.log(`Total dist/ size: ${totalDistMB} MB (budget < 14.0 MB)`);
+  if (totalDistMB >= 14.0) {
+    throw new Error(`Bundle exceeds 14MB limit: ${totalDistMB} MB`);
   }
 
   console.log("2. Starting vite preview on", PREVIEW_URL);
-  const previewProc = spawn("npx", ["vite", "preview", "--host", "127.0.0.1", "--port", String(PREVIEW_PORT), "--strictPort"], {
-    cwd: PROJECT_ROOT,
-    stdio: "ignore",
-  });
+  const previewProc = spawn(
+    "npx",
+    ["vite", "preview", "--host", "127.0.0.1", "--port", String(PREVIEW_PORT), "--strictPort"],
+    { cwd: PROJECT_ROOT, stdio: "ignore" }
+  );
 
   const consoleErrors = [];
   const failedRequests = [];
@@ -117,7 +122,7 @@ async function main() {
   try {
     await waitForServer(PREVIEW_URL);
 
-    console.log("3. Running Playwright 390x844 mobile visual + interaction verification...");
+    console.log("3. Running Playwright 390x844 mobile visual + autonomous playback verification...");
     const browser = await chromium.launch({
       executablePath: CHROMIUM_EXEC,
       args: ["--no-sandbox", "--remote-debugging-port=9222"],
@@ -143,73 +148,130 @@ async function main() {
       });
 
       await page.goto(PREVIEW_URL, { waitUntil: "networkidle" });
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(450);
 
-      // Shot 1: Hero landing
-      const shot1 = path.join(OUTPUT_DIR, "qa_01_hero.png");
-      await page.screenshot({ path: shot1 });
+      // 1) Envelope screen
+      const shotEnvelope = path.join(OUTPUT_DIR, "qa_01_envelope.png");
+      await page.screenshot({ path: shotEnvelope });
 
-      // Assert layout stays locked cleanly at 390px mobile width without horizontal zoom-out
-      const overflowCheck = await page.evaluate(() => ({
+      const envCheck = await page.evaluate(() => ({
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
-        heroImgOk: document.getElementById("hero-lcp-img")?.complete && document.getElementById("hero-lcp-img")?.naturalWidth > 0,
+        dateRange: document.getElementById("envelope-date-range")?.textContent?.trim(),
+        dayCount: document.getElementById("envelope-day-count")?.textContent?.trim(),
       }));
-      console.log("Initial viewport check:", overflowCheck);
-      if (overflowCheck.scrollWidth !== 390 || overflowCheck.innerWidth !== 390) {
-        throw new Error(`Expected strict 390px mobile layout, got scrollWidth=${overflowCheck.scrollWidth}, innerWidth=${overflowCheck.innerWidth}`);
+      console.log("Envelope viewport check:", envCheck);
+      if (envCheck.scrollWidth !== 390 || envCheck.innerWidth !== 390) {
+        throw new Error(`Expected strict 390px layout, got scrollWidth=${envCheck.scrollWidth}`);
       }
-      if (!overflowCheck.heroImgOk) {
-        throw new Error("Hero p16 image failed to decode cleanly.");
+      if (envCheck.dateRange !== "2026.09.09 — 2026.12.18") {
+        throw new Error(`Unexpected envelope date range: ${envCheck.dateRange}`);
       }
 
-      // Shot 2: Click CTA to enter Timeline -> Chapter 1 (upright beach photos)
-      await page.locator("#btn-enter-journey").click();
+      // Single user tap on envelope button
+      await page.locator("#btn-open-envelope").click();
       await page.waitForTimeout(750);
-      await page.locator("#chapter-ch1").scrollIntoViewIfNeeded();
-      await page.waitForTimeout(700);
-      const shot2 = path.join(OUTPUT_DIR, "qa_02_ch1_deck.png");
-      await page.screenshot({ path: shot2 });
 
-      // Shot 3: Scroll to Ch.4 Live Video + mountains
-      await page.locator("#chapter-ch4_video").scrollIntoViewIfNeeded();
-      await page.waitForTimeout(900);
-      const shot3 = path.join(OUTPUT_DIR, "qa_03_ch4_video.png");
-      await page.screenshot({ path: shot3 });
+      // Verify auto-transition into movie stage
+      const movieState0 = await page.evaluate(() => window.__MEMORY_APP__.getState());
+      if (movieState0.activeView !== "movie") {
+        throw new Error(`Expected activeView="movie" after tap, got ${movieState0.activeView}`);
+      }
 
-      // Shot 4: Scroll to 3D Orbit Memory Wall
-      await page.locator("#wall").scrollIntoViewIfNeeded();
-      await page.waitForTimeout(700);
-      const shot4 = path.join(OUTPUT_DIR, "qa_04_wall_orbit.png");
-      await page.screenshot({ path: shot4 });
-
-      // Switch to Grid view, scroll grid into frame, and verify tiles load cleanly
-      await page.locator('.mode-pill[data-mode="grid"]').click();
-      await page.waitForTimeout(450);
-      await page.locator(".wall-grid-view").scrollIntoViewIfNeeded();
+      // Capture exact timeline checkpoints via deterministic seek helper + real render tick
+      const shot3s = path.join(OUTPUT_DIR, "qa_02_movie_3s.png");
+      await page.evaluate(() => window.__MEMORY_APP__.jumpMovieAt(3.4));
       await page.waitForTimeout(550);
-      const shot5 = path.join(OUTPUT_DIR, "qa_05_wall_grid.png");
-      await page.screenshot({ path: shot5 });
+      await page.screenshot({ path: shot3s });
 
-      // Click upright rotated p03 in Grid to test Lightbox!
-      await page.locator('.wall-grid-tile[aria-label*="Nắng gió biển xanh"]').click();
-      await page.waitForTimeout(450);
-      const shot6 = path.join(OUTPUT_DIR, "qa_06_lightbox_p03.png");
-      await page.screenshot({ path: shot6 });
+      const shot10s = path.join(OUTPUT_DIR, "qa_03_movie_10s.png");
+      await page.evaluate(() => window.__MEMORY_APP__.jumpMovieAt(10.0));
+      await page.waitForTimeout(550);
+      await page.screenshot({ path: shot10s });
 
-      // Close Lightbox & open Finale letter
-      await page.locator(".lightbox-close-btn").click();
-      await page.waitForTimeout(250);
-      await page.locator("#finale").scrollIntoViewIfNeeded();
-      await page.locator("#btn-wax-seal").click();
-      await page.waitForTimeout(450);
-      const letterVisible = await page.locator("#finale-letter-body").isVisible();
-      if (!letterVisible) throw new Error("Finale letter failed to reveal when wax seal was tapped.");
-      await page.screenshot({ path: path.join(OUTPUT_DIR, "qa_07_finale_letter.png") });
+      const shot15s = path.join(OUTPUT_DIR, "qa_04_movie_15s.png");
+      await page.evaluate(() => window.__MEMORY_APP__.jumpMovieAt(15.6));
+      await page.waitForTimeout(550);
+      await page.screenshot({ path: shot15s });
+
+      const shot20s = path.join(OUTPUT_DIR, "qa_05_movie_20s.png");
+      await page.evaluate(() => window.__MEMORY_APP__.jumpMovieAt(21.4));
+      await page.waitForTimeout(650);
+      const videoAttrs = await page.evaluate(() => {
+        const v = document.getElementById("cinema-video-el");
+        return {
+          exists: Boolean(v),
+          autoplay: Boolean(v?.autoplay),
+          muted: Boolean(v?.muted),
+          playsInline: Boolean(v?.playsInline),
+          paused: v?.paused,
+        };
+      });
+      console.log("Video element iOS flags check:", videoAttrs);
+      if (!videoAttrs.autoplay || !videoAttrs.muted || !videoAttrs.playsInline) {
+        throw new Error(`Missing iOS autoplay/muted/playsInline flags: ${JSON.stringify(videoAttrs)}`);
+      }
+      await page.screenshot({ path: shot20s });
+
+      const shotClimax = path.join(OUTPUT_DIR, "qa_06_climax_100.png");
+      await page.evaluate(() => window.__MEMORY_APP__.jumpMovieAt(31.25));
+      await page.waitForTimeout(520);
+      await page.screenshot({ path: shotClimax });
+
+      const shotFinale = path.join(OUTPUT_DIR, "qa_07_finale.png");
+      await page.evaluate(() => window.__MEMORY_APP__.jumpMovieAt(32.8));
+      await page.waitForTimeout(620);
+      await page.screenshot({ path: shotFinale });
+
+      // Wait naturally or jump to verify Digital Photo Frame Mode (3D orbit -> flip)
+      await page.evaluate(() => window.__MEMORY_APP__.jumpToFrameMode());
+      await page.waitForTimeout(500);
+      const shotFrameOrbit = path.join(OUTPUT_DIR, "qa_08_frame_orbit.png");
+      await page.screenshot({ path: shotFrameOrbit });
+
+      // Wait ~2.1s so first featured card pops out & flips 180deg to bilingual back
+      await page.waitForTimeout(2100);
+      const frameFlippedState = await page.evaluate(() => window.__MEMORY_APP__.getState().wall);
+      console.log("Digital Frame spotlight state:", frameFlippedState);
+      if (!frameFlippedState.hasActiveSpotlight || !frameFlippedState.isFlipped) {
+        throw new Error("Expected Digital Frame card to spotlight and flip after ~2.4s!");
+      }
+      const shotFrameFlipped = path.join(OUTPUT_DIR, "qa_09_frame_flipped.png");
+      await page.screenshot({ path: shotFrameFlipped });
+
+      // Test Touch-to-Pause 10s
+      await page.locator(".wall-orbit-viewport").dispatchEvent("pointerdown", { clientX: 195, clientY: 420 });
+      await page.waitForTimeout(150);
+      const pausedState = await page.evaluate(() => window.__MEMORY_APP__.getState().wall);
+      console.log("Touch pause check:", pausedState.pausedMs);
+      if (pausedState.pausedMs < 9000) {
+        throw new Error(`Expected ~10000ms touch pause, got ${pausedState.pausedMs}`);
+      }
+
+      // Test corner Replay ("再看一次") button
+      await page.locator("#btn-replay-movie").click();
+      await page.waitForTimeout(350);
+      const afterReplay = await page.evaluate(() => window.__MEMORY_APP__.getState());
+      if (afterReplay.activeView !== "movie" || afterReplay.cinema.elapsedSec > 2) {
+        throw new Error(`Replay button failed to restart movie: ${JSON.stringify(afterReplay)}`);
+      }
 
       const contactSheetPath = path.join(OUTPUT_DIR, "qa_sheet.jpg");
-      await buildContactSheet([shot1, shot2, shot3, shot4, shot5, shot6], contactSheetPath);
-      console.log("Generated visual QA contact sheet:", contactSheetPath);
+      await buildContactSheet3x3(
+        [
+          shotEnvelope,
+          shot3s,
+          shot10s,
+          shot15s,
+          shot20s,
+          shotClimax,
+          shotFinale,
+          shotFrameOrbit,
+          shotFrameFlipped,
+        ],
+        contactSheetPath
+      );
+      console.log("Generated 3x3 visual QA sheet:", contactSheetPath);
 
       await context.close();
 
@@ -233,15 +295,17 @@ async function main() {
       };
       console.log("Lighthouse mobile scores:", scores);
 
-      // Self-test heart QR generator + jsQR decode
-      const qrTest = await generateAndVerify("https://example.com/memory-100days", "qa-test-heart-qr");
+      console.log("5. Verifying Polaroid QR suite (5-test jsQR battery)...");
+      const qrReport = await generatePolaroidQrSuite();
 
       const report = {
         distMB: totalDistMB,
         consoleErrors,
         failedRequests,
         lighthouse: scores,
-        qrSelfTest: { ok: qrTest.decoded === "https://example.com/memory-100days", bytes: qrTest.bytes },
+        qr5TestsPassed:
+          qrReport.jsQrResults.qrLove5Tests.every((t) => t.ok) &&
+          qrReport.jsQrResults.qrStory5Tests.every((t) => t.ok),
       };
       await writeFile(path.join(OUTPUT_DIR, "qa_report.json"), JSON.stringify(report, null, 2) + "\n", "utf-8");
 

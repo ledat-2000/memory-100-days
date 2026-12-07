@@ -4,7 +4,7 @@
  */
 export function initParticles(canvas, getBeatPulse) {
   if (!canvas) {
-    return { setPaused() {}, setMoodColor() {}, destroy() {} };
+    return { setPaused() {}, setMoodColor() {}, burstHeartConfetti() {}, destroy() {} };
   }
 
   const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
@@ -18,6 +18,44 @@ export function initParticles(canvas, getBeatPulse) {
   let lastTs = performance.now();
 
   const particles = [];
+  const confetti = [];
+  const CONFETTI_COLORS = ["#ff7494", "#e75480", "#f4d59d", "#ffd8e4", "#df9e32", "#ff4d79"];
+
+  function drawHeartPath(c, size) {
+    c.beginPath();
+    c.moveTo(0, size * 0.45);
+    c.bezierCurveTo(-size * 0.55, size * 0.1, -size * 0.52, -size * 0.48, -size * 0.22, -size * 0.48);
+    c.bezierCurveTo(-size * 0.06, -size * 0.48, 0, -size * 0.3, 0, -size * 0.3);
+    c.bezierCurveTo(0, -size * 0.3, size * 0.06, -size * 0.48, size * 0.22, -size * 0.48);
+    c.bezierCurveTo(size * 0.52, -size * 0.48, size * 0.55, size * 0.1, 0, size * 0.45);
+    c.closePath();
+  }
+
+  function burstHeartConfetti(opts = {}) {
+    if (paused) return;
+    const count = opts.count || (width < 520 ? 52 : 76);
+    const ox = opts.originX ?? width * 0.5;
+    const oy = opts.originY ?? height * 0.45;
+    for (let i = 0; i < count; i++) {
+      const angle = -Math.PI * 0.92 + Math.random() * Math.PI * 0.84;
+      const speed = 220 + Math.random() * 440;
+      confetti.push({
+        x: ox + (Math.random() - 0.5) * 44,
+        y: oy + (Math.random() - 0.5) * 32,
+        vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 90,
+        vy: Math.sin(angle) * speed - 90,
+        gravity: 340 + Math.random() * 160,
+        size: 8 + Math.random() * 10,
+        rot: Math.random() * Math.PI * 2,
+        rotVel: (Math.random() - 0.5) * 8,
+        tiltPhase: Math.random() * Math.PI * 2,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        life: 0,
+        maxLife: 2.6 + Math.random() * 1.6,
+      });
+    }
+    ensureRunning();
+  }
 
   function hexToRgbString(hex) {
     const clean = (hex || "").replace("#", "");
@@ -113,6 +151,34 @@ export function initParticles(canvas, getBeatPulse) {
         ctx.fill();
       }
     }
+
+    // Heart Confetti Cannon overlay (triggered at Frame 100 climax)
+    for (let i = confetti.length - 1; i >= 0; i--) {
+      const c = confetti[i];
+      if (stepSec > 0) {
+        c.life += stepSec;
+        c.vy += c.gravity * stepSec;
+        c.vx *= 1 - 0.55 * stepSec;
+        c.x += c.vx * stepSec;
+        c.y += c.vy * stepSec;
+        c.rot += c.rotVel * stepSec;
+        c.tiltPhase += 6.5 * stepSec;
+      }
+      if (c.life >= c.maxLife || c.y > height + 40) {
+        confetti.splice(i, 1);
+        continue;
+      }
+      const fade = c.life > c.maxLife - 0.7 ? (c.maxLife - c.life) / 0.7 : 1;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, fade * 0.94));
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.scale(1, 0.45 + 0.55 * Math.abs(Math.cos(c.tiltPhase)));
+      ctx.fillStyle = c.color;
+      drawHeartPath(ctx, c.size);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   function loop(now) {
@@ -175,6 +241,7 @@ export function initParticles(canvas, getBeatPulse) {
   return {
     setPaused,
     setMoodColor,
+    burstHeartConfetti,
     isPaused: () => paused,
     destroy() {
       destroyed = true;

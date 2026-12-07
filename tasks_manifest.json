@@ -6,100 +6,60 @@
   "status": "done",
   "deployedUrl": "https://ledat-2000.github.io/memory-100-days/",
   "repoUrl": "https://github.com/ledat-2000/memory-100-days",
+  "dates": {
+    "START_DATE": "2026-09-09",
+    "ANNIVERSARY_DATE": "2026-12-18",
+    "displayRange": "2026.09.09 — 2026.12.18",
+    "timezone": "Asia/Taipei"
+  },
   "groups": {
     "sequential": [
       {
-        "id": "seq_01_inspect_photos",
-        "name": "Mở và xem từng ảnh gốc (_web/p01..p26, v01.mp4), lập src/photos.json",
+        "id": "seq_01_dates_and_tests",
+        "name": "Chuẩn hóa nguồn ngày duy nhất src/dates.js (2026-09-09 -> 2026-12-18) + test Asia/Taipei",
         "status": "done",
-        "outputs": ["src/photos.json"]
+        "outputs": ["src/dates.js", "src/config.js", "src/photos.json", "scripts/test-dates.mjs", "README.md"]
       },
       {
-        "id": "seq_02_checkpoint_photos",
-        "name": "Điểm dừng 1: Báo ảnh hero, ảnh nổi bật từng chương và xác nhận xoay p03/p04",
+        "id": "seq_02_optional_media_check",
+        "name": "Kiểm tra tùy chọn chữ viết tay (chu-viet-tay.*) và giọng nói (giong-noi.*) trong thư mục nguồn",
         "status": "done",
-        "note": "Người dùng chọn ảnh p16 (IMG_5227 2.heic) làm ảnh Hero mở đầu; p01 giữ làm ảnh mở chương 100 ngày đầu."
-      },
-      {
-        "id": "seq_03_audio_source_check",
-        "name": "Kiểm tra & tải nguồn nhạc Có Một Nơi Như Thế theo xác nhận người dùng",
-        "status": "done",
-        "outputs": ["audio_src/co_mot_noi_nhu_the.mp3"],
-        "note": "Người dùng yêu cầu 'hãy tự kiếm đi'; đã tải bản chính thức MyOGna7Zzv8 (Phan Mạnh Quỳnh Official, 3:55) vào audio_src/co_mot_noi_nhu_the.mp3."
-      },
-      {
-        "id": "seq_04_audio_process",
-        "name": "Chạy scripts/audio.py dò điệp khúc, cắt 30-32s, tăng bass, xuất beats.json & file nghe thử",
-        "status": "done",
-        "outputs": [
-          "scripts/audio.py",
-          "audio_src/preview_original.mp3",
-          "audio_src/preview_bass.mp3",
-          "audio_src/audio_analysis.png",
-          "src/beats.json"
-        ],
         "metadata": {
-          "trimStartExact": "2:46.99",
-          "trimEndExact": "3:18.63",
-          "durationSec": 31.68,
-          "bpm": 86.13,
-          "beatCount": 45,
-          "lowBandBoostDb": 5.46
+          "HANDWRITING_ENABLED": false,
+          "VOICE_ENABLED": false
         }
-      },
-      {
-        "id": "seq_05_checkpoint_audio",
-        "name": "Điểm dừng 2: Báo mốc phút:giây và gửi bản tăng bass vs bản gốc chờ duyệt",
-        "status": "done",
-        "note": "Người dùng chốt bản Bass Boost (preview_bass.mp3, 2:46.99 -> 3:18.63)."
-      },
-      {
-        "id": "seq_06_config_and_core",
-        "name": "Khởi tạo package.json, src/config.js, index.html, src/style.css",
-        "status": "done",
-        "outputs": ["package.json", "vite.config.js", "index.html", "src/config.js", "src/style.css"]
       }
     ],
     "parallel": [
       {
-        "id": "par_01_prepare_images",
-        "name": "Chạy scripts/prepare.mjs (sharp song song) xuất WebP 1200px/400px + JPG dự phòng",
+        "id": "par_01_polaroid_qr",
+        "name": "Thiết kế lại Polaroid QR 1600x2000 PNG, PDF in 10x12.5cm, Story 1080x1920 + 5 test jsQR",
         "status": "done",
-        "outputs": ["scripts/prepare.mjs", "src/media-manifest.json", "public/assets/full/", "public/assets/thumb/"]
+        "outputs": ["scripts/make-qr.mjs", "qr/qr-love.png", "qr/qr-love.pdf", "qr/qr-love-story.png"]
       },
       {
-        "id": "par_02_prepare_video",
-        "name": "Cắt 4s đẹp nhất từ v01.mp4 (33.6s-37.6s) + h264_videotoolbox + poster",
+        "id": "par_02_audio_crossfade_and_voice_hook",
+        "name": "Nâng cấp src/audio.js crossfade loop 1.5s + hook VOICE_ENABLED ducking 15% & RMS AnalyserNode",
         "status": "done",
-        "outputs": ["public/assets/v01.mp4", "public/assets/v01_poster.webp", "public/assets/jpg/v01_poster.jpg"]
+        "outputs": ["src/audio.js"]
       },
       {
-        "id": "par_03_frontend_modules",
-        "name": "Dựng song song src/audio.js, src/particles.js, src/timeline.js, src/wall.js, src/main.js",
+        "id": "par_03_filmstrip_101_frames",
+        "name": "Xây dựng dải phim 35mm 101 khung (k=0..100), bộ đếm N ngày, pulse scale 1.15, pháo tim",
         "status": "done",
-        "outputs": ["src/audio.js", "src/particles.js", "src/timeline.js", "src/wall.js", "src/main.js"]
+        "outputs": ["src/filmstrip.js", "src/particles.js"]
       },
       {
-        "id": "par_04_qa_and_critic",
-        "name": "Chụp màn hình 390x844 tại đủ các mốc, kiểm tra Lighthouse >= 85, dung lượng < 12MB, vòng lặp chuyên gia",
+        "id": "par_04_cinema_and_digital_frame",
+        "name": "Trang tự chạy 1 chạm + Wake Lock + Khung ảnh kỹ thuật số 3D tự lật & lặp 60s",
+        "status": "done",
+        "outputs": ["index.html", "src/style.css", "src/cinema.js", "src/wall.js", "src/main.js"]
+      },
+      {
+        "id": "par_05_qa_and_redeploy",
+        "name": "Kiểm định 390x844 Playwright, Lighthouse >= 85, quét grep 09.15/12.24, deploy GitHub Pages",
         "status": "done",
         "outputs": ["scripts/qa.mjs", "output/qa_sheet.jpg", "output/qa_report.json"]
-      },
-      {
-        "id": "par_05_deploy_and_qr",
-        "name": "Điểm dừng 3 hỏi nơi đăng -> Deploy -> Tạo QR trái tim (qrcode) -> Quét kiểm định bằng jsQR",
-        "status": "done",
-        "outputs": [
-          "scripts/make-qr.mjs",
-          "output/memory-qr-heart.png",
-          "output/memory-qr-heart.svg",
-          "output/live_verify.png"
-        ],
-        "metadata": {
-          "url": "https://ledat-2000.github.io/memory-100-days/",
-          "jsQRVerifiedFull": true,
-          "jsQRVerified480px": true
-        }
       }
     ]
   }
