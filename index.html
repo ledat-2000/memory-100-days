@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#09070d" />
+    <title>我們的記憶 · 100天紀念 | 光達 ❤ 美蘭</title>
+    <meta
+      name="description"
+      content="Kỷ niệm 100 ngày yêu nhau của Quang Đạt ❤ Mỹ Lan (2026.09.15 — 2026.12.24) — Hành trình 3D cùng Có Một Nơi Như Thế."
+    />
+
+    <!-- Preload critical Hero LCP photo (p16) -->
+    <link rel="preload" as="image" href="assets/full/p16.webp" type="image/webp" fetchpriority="high" />
+
+    <!-- Non-render-blocking editorial fonts with swap fallback so zero FCP/LCP delay -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Serif+TC:wght@500;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Serif+TC:wght@500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <script type="module" crossorigin src="./assets/index-Co1YseZS.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CuiX6Pgq.css">
+  </head>
+  <body>
+    <!-- Ambient mood glow & floating stardust canvas -->
+    <div class="ambient-aura" aria-hidden="true"></div>
+    <canvas id="particle-canvas" aria-hidden="true"></canvas>
+
+    <!-- Hidden audio element using loudness-matched Bass Boost clip -->
+    <audio id="bgm-audio" loop playsinline preload="metadata">
+      <source src="audio/bgm.m4a" type="audio/mp4" />
+      <source src="audio/bgm.mp3" type="audio/mpeg" />
+    </audio>
+
+    <main id="app-main">
+      <!-- ACT I: Hero Entry -->
+      <section id="hero" class="hero-section">
+        <div class="hero-top-pill">
+          <span class="pill-dot" aria-hidden="true"></span>
+          <span>100 DAYS · 2026.09.15 — 2026.12.24</span>
+        </div>
+
+        <div class="hero-stage" id="hero-stage">
+          <div class="hero-backdrop-blur" aria-hidden="true"></div>
+          <figure class="hero-card-3d" id="hero-card-3d">
+            <picture>
+              <source srcset="assets/full/p16.webp" type="image/webp" />
+              <img
+                id="hero-lcp-img"
+                src="assets/jpg/p16.jpg"
+                alt="Quang Đạt và Mỹ Lan tựa đầu bên kè đá biển 2026.10.26"
+                width="1200"
+                height="900"
+                fetchpriority="high"
+                decoding="sync"
+                style="object-position: 48% 45%;"
+              />
+            </picture>
+            <figcaption class="hero-frame-tag">
+              <span>2026.10.26</span>
+              <span>光達 ❤ 美蘭</span>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="hero-copy">
+          <h1 class="hero-title-zh">我們的記憶</h1>
+          <p class="hero-subtitle-line">
+            <span class="hero-badge-100">100天紀念</span>
+            <span class="hero-names">Quang Đạt ❤ Mỹ Lan</span>
+          </p>
+          <p class="hero-poetic-note">
+            “Chỉ cần cùng em thì cho dẫu bước tới đâu — đều như nơi ta bắt đầu yêu.”
+          </p>
+
+          <div class="hero-cta-group">
+            <button type="button" id="btn-enter-journey" class="btn-primary-glow">
+              <span class="btn-icon" aria-hidden="true">♪</span>
+              <span>開啟 100 天記憶 · Mở Hộp Ký Ức</span>
+            </button>
+            <div class="hero-secondary-row">
+              <button type="button" id="btn-jump-wall" class="btn-ghost-glass">
+                Tường 3D (26 Ảnh)
+              </button>
+              <button type="button" id="btn-hero-silent" class="btn-ghost-glass">
+                Xem Không Nhạc
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT II: 6-Chapter 3D Story Timeline -->
+      <section id="timeline" class="timeline-section" aria-label="Dòng thời gian 100 ngày">
+        <div class="section-intro">
+          <span class="section-kicker">TIMELINE · 06 CHƯƠNG KÝ ỨC</span>
+          <h2 class="section-heading">Từ Ngày Đầu Tiên Đến Hôm Nay</h2>
+        </div>
+        <div id="timeline-chapters"></div>
+      </section>
+
+      <!-- ACT III: Interactive 3D Helix Memory Wall -->
+      <section id="wall" class="wall-section" aria-label="Tường kỷ niệm 3D"></section>
+
+      <!-- ACT IV: 100-Day Finale Envelope -->
+      <section id="finale" class="finale-section" aria-label="Lời nhắn 100 ngày">
+        <div class="finale-card" id="finale-card">
+          <span class="chapter-tag">08 · 100 DAYS LETTER</span>
+          <h2 class="finale-heading-zh">致一百天的我們</h2>
+          <p class="finale-heading-vi">Gửi Mỹ Lan — 100 Ngày Đầu Tiên</p>
+
+          <button
+            type="button"
+            id="btn-wax-seal"
+            class="wax-seal-btn"
+            aria-expanded="false"
+            aria-controls="finale-letter-body"
+          >
+            <span class="seal-heart" aria-hidden="true">❤</span>
+            <span class="seal-label">Chạm để mở thư 100 ngày</span>
+          </button>
+
+          <div id="finale-letter-body" class="finale-letter-body" hidden>
+            <p>
+              Từ chuyến xe đêm 15/09 cùng nhau trở về, mỗi ngày bình thường bỗng có thêm một lý do để mỉm cười.
+            </p>
+            <p>
+              100 ngày qua có nắng gió biển xanh, có chiều hoàng hôn vàng dịu, có những tối đắp mặt nạ cười đến mỏi má, và cả những bữa cơm giản dị bên nhau.
+            </p>
+            <p class="letter-quote">
+              “Cảm ơn em đã bước vào cuộc đời anh. Chỉ cần cùng em thì cho dẫu bước tới đâu — đều như nơi ta bắt đầu yêu.”
+            </p>
+            <p class="letter-signature">2026.09.15 — 2026.12.24 · 光達 ❤ 美蘭</p>
+          </div>
+
+          <button type="button" id="btn-back-top" class="btn-ghost-glass back-top-btn">
+            ↑ Quay lại đầu trang
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Persistent Minimal Glass Audio & Navigation Capsule -->
+    <aside id="hud-dock" class="hud-dock" aria-label="Bảng điều khiển nhạc và hiệu ứng">
+      <button type="button" id="hud-play-btn" class="hud-circle-btn" aria-label="Phát hoặc tạm dừng nhạc nền">
+        ▶
+      </button>
+
+      <div class="hud-track-info">
+        <div class="hud-track-top">
+          <span class="hud-song-title">Có Một Nơi Như Thế · Bass</span>
+          <span id="hud-time" class="hud-time">0:00</span>
+        </div>
+        <button type="button" id="hud-progress-bar" class="hud-progress-track" aria-label="Tua đoạn nhạc">
+          <span id="hud-progress-fill" class="hud-progress-fill"></span>
+        </button>
+      </div>
+
+      <button type="button" id="hud-motion-btn" class="hud-pill-btn" aria-label="Tạm dừng hiệu ứng chuyển động">
+        <span id="hud-motion-label">Hiệu ứng</span>
+      </button>
+    </aside>
+
+    <!-- Native Top-Layer Accessible Lightbox -->
+    <dialog id="lightbox" class="lightbox-dialog" closedby="any" aria-labelledby="lightbox-title-vi">
+      <div class="lightbox-shell">
+        <div class="lightbox-top-bar">
+          <span id="lightbox-date" class="lightbox-date-badge">2026.09.15</span>
+          <form method="dialog">
+            <button type="submit" class="lightbox-close-btn" aria-label="Đóng ảnh" autofocus>✕</button>
+          </form>
+        </div>
+
+        <div class="lightbox-media-wrap">
+          <img id="lightbox-img" src="" alt="" width="1200" height="900" decoding="async" />
+        </div>
+
+        <div class="lightbox-footer">
+          <div class="lightbox-titles">
+            <h1 id="lightbox-title-vi" class="lightbox-title-vi"></h1>
+            <p id="lightbox-title-zh" class="lightbox-title-zh"></p>
+            <p id="lightbox-note" class="lightbox-note"></p>
+          </div>
+          <div class="lightbox-nav-row">
+            <button type="button" id="lightbox-prev" class="deck-nav-btn" aria-label="Ảnh trước">‹</button>
+            <span id="lightbox-counter" class="lightbox-counter">1 / 1</span>
+            <button type="button" id="lightbox-next" class="deck-nav-btn" aria-label="Ảnh sau">›</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+  </body>
+</html>
