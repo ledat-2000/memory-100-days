@@ -1,0 +1,7 @@
+node_modules/
+.venv/
+audio_src/
+output/
+dist/
+.DS_Store
+*.log

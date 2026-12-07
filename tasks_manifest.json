@@ -1,0 +1,94 @@
+{
+  "project": "memory-qr",
+  "title": "我們的記憶 · 100天紀念 (光達 ❤ 美蘭)",
+  "root": "/Users/dat/Desktop/memory-qr",
+  "sourceDir": "/Users/dat/Desktop/我們的記憶",
+  "status": "awaiting_user_checkpoint_3_deploy",
+  "groups": {
+    "sequential": [
+      {
+        "id": "seq_01_inspect_photos",
+        "name": "Mở và xem từng ảnh gốc (_web/p01..p26, v01.mp4), lập src/photos.json",
+        "status": "done",
+        "outputs": ["src/photos.json"]
+      },
+      {
+        "id": "seq_02_checkpoint_photos",
+        "name": "Điểm dừng 1: Báo ảnh hero, ảnh nổi bật từng chương và xác nhận xoay p03/p04",
+        "status": "done",
+        "note": "Người dùng chọn ảnh p16 (IMG_5227 2.heic) làm ảnh Hero mở đầu; p01 giữ làm ảnh mở chương 100 ngày đầu."
+      },
+      {
+        "id": "seq_03_audio_source_check",
+        "name": "Kiểm tra & tải nguồn nhạc Có Một Nơi Như Thế theo xác nhận người dùng",
+        "status": "done",
+        "outputs": ["audio_src/co_mot_noi_nhu_the.mp3"],
+        "note": "Người dùng yêu cầu 'hãy tự kiếm đi'; đã tải bản chính thức MyOGna7Zzv8 (Phan Mạnh Quỳnh Official, 3:55) vào audio_src/co_mot_noi_nhu_the.mp3."
+      },
+      {
+        "id": "seq_04_audio_process",
+        "name": "Chạy scripts/audio.py dò điệp khúc, cắt 30-32s, tăng bass, xuất beats.json & file nghe thử",
+        "status": "done",
+        "outputs": [
+          "scripts/audio.py",
+          "audio_src/preview_original.mp3",
+          "audio_src/preview_bass.mp3",
+          "audio_src/audio_analysis.png",
+          "src/beats.json"
+        ],
+        "metadata": {
+          "trimStartExact": "2:46.99",
+          "trimEndExact": "3:18.63",
+          "durationSec": 31.68,
+          "bpm": 86.13,
+          "beatCount": 45,
+          "lowBandBoostDb": 5.46
+        }
+      },
+      {
+        "id": "seq_05_checkpoint_audio",
+        "name": "Điểm dừng 2: Báo mốc phút:giây và gửi bản tăng bass vs bản gốc chờ duyệt",
+        "status": "done",
+        "note": "Người dùng chốt bản Bass Boost (preview_bass.mp3, 2:46.99 -> 3:18.63)."
+      },
+      {
+        "id": "seq_06_config_and_core",
+        "name": "Khởi tạo package.json, src/config.js, index.html, src/style.css",
+        "status": "done",
+        "outputs": ["package.json", "vite.config.js", "index.html", "src/config.js", "src/style.css"]
+      }
+    ],
+    "parallel": [
+      {
+        "id": "par_01_prepare_images",
+        "name": "Chạy scripts/prepare.mjs (sharp song song) xuất WebP 1200px/400px + JPG dự phòng",
+        "status": "done",
+        "outputs": ["scripts/prepare.mjs", "src/media-manifest.json", "public/assets/full/", "public/assets/thumb/"]
+      },
+      {
+        "id": "par_02_prepare_video",
+        "name": "Cắt 4s đẹp nhất từ v01.mp4 (33.6s-37.6s) + h264_videotoolbox + poster",
+        "status": "done",
+        "outputs": ["public/assets/v01.mp4", "public/assets/v01_poster.webp", "public/assets/jpg/v01_poster.jpg"]
+      },
+      {
+        "id": "par_03_frontend_modules",
+        "name": "Dựng song song src/audio.js, src/particles.js, src/timeline.js, src/wall.js, src/main.js",
+        "status": "done",
+        "outputs": ["src/audio.js", "src/particles.js", "src/timeline.js", "src/wall.js", "src/main.js"]
+      },
+      {
+        "id": "par_04_qa_and_critic",
+        "name": "Chụp màn hình 390x844 tại đủ các mốc, kiểm tra Lighthouse >= 85, dung lượng < 12MB, vòng lặp chuyên gia",
+        "status": "done",
+        "outputs": ["scripts/qa.mjs", "output/qa_sheet.jpg", "output/qa_report.json"]
+      },
+      {
+        "id": "par_05_deploy_and_qr",
+        "name": "Điểm dừng 3 hỏi nơi đăng -> Deploy -> Tạo QR trái tim (qrcode) -> Quét kiểm định bằng jsQR",
+        "status": "waiting_user",
+        "outputs": ["scripts/make-qr.mjs"]
+      }
+    ]
+  }
+}
