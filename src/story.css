@@ -174,23 +174,35 @@
   overflow: hidden;
 }
 
-/* Footer Nav Hint + Small Monotonic Day Counter */
+/* Footer Monotonic Day Counter (no extra nav hint) */
 .story-footer {
   position: relative;
   z-index: 25;
   padding: 6px 12px max(10px, env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-end;
   background: linear-gradient(0deg, rgba(10, 4, 6, 0.68) 0%, transparent 100%);
   pointer-events: none;
 }
 
-.story-nav-hint {
-  font-size: 0.64rem;
-  color: rgba(255, 240, 224, 0.72);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+.day1-tap-hint {
+  position: absolute;
+  bottom: 18px;
+  right: 16px;
+  z-index: 12;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(16, 6, 8, 0.72);
+  border: 1px solid rgba(255, 226, 184, 0.34);
+  font-size: 0.7rem;
+  color: var(--cream-gold);
+  pointer-events: none;
+  transition: opacity 0.38s ease;
+}
+
+.day1-tap-hint.is-fading-out {
+  opacity: 0;
 }
 
 .story-day-badge {
@@ -650,6 +662,21 @@
 }
 
 /* ===== SCREEN 6: HALF HEART INTERACTIVE ===== */
+.half-heart-bg.is-auto-lit {
+  filter: brightness(1.04);
+}
+
+.auto-heart-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 54px;
+  pointer-events: none;
+}
+
 .half-heart-bg {
   filter: brightness(0.76);
   transition: filter 0.6s ease;
@@ -806,7 +833,29 @@
   border-radius: 22px;
 }
 
-/* ===== SCREEN 9: TAMSUI MOUNTAIN ===== */
+/* ===== SCREEN 7: TAMSUI MOUNTAIN + DEVELOPED 11.28 POLAROID ===== */
+.mountain-phase {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: opacity 0.6s ease;
+}
+
+.mountain-phase.is-fading-out {
+  opacity: 0;
+}
+
+.developed-polaroid-phase {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: fadeSlideUp 0.6s ease both;
+}
+
 .mountain-quote-wrap {
   position: relative;
   z-index: 4;
@@ -1059,25 +1108,44 @@
 .kinetic-letter-stage {
   position: relative;
   z-index: 4;
-  width: min(344px, 88vw);
+  width: min(348px, 88vw);
   text-align: center;
 }
 
-.kletter-zh {
+.letter-step-pill {
+  display: inline-block;
+  margin-bottom: 14px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 226, 184, 0.14);
+  border: 1px solid rgba(255, 226, 184, 0.28);
+  font-size: 0.7rem;
+  color: var(--cream-gold);
+}
+
+.kletter-zh-slow {
   margin: 0;
   font-family: var(--font-zh);
-  font-size: clamp(26px, 6.8vw, 30px);
-  line-height: 1.5;
+  font-size: clamp(24px, 6.4vw, 28px);
+  line-height: 1.55;
   color: #fff6ea;
   text-shadow: 0 2px 16px rgba(0, 0, 0, 0.85);
 }
 
-.kletter-vi {
-  margin: 14px 0 0;
+.kletter-vi-slow {
+  margin: 16px 0 0;
   font-family: var(--font-vi);
-  font-size: clamp(16px, 4.2vw, 18px);
-  line-height: 1.55;
+  font-size: clamp(16px, 4.1vw, 17px);
+  line-height: 1.6;
   color: var(--cream-gold);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.kletter-vi-slow.is-visible {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .kletter-sig {
@@ -1361,9 +1429,30 @@
   cursor: pointer;
 }
 
-/* ===== SCREEN 16: FINALE 1080x1920 KEEPSAKE POSTER ===== */
+/* ===== SCREEN 17: FINALE 1080x1920 KEEPSAKE POSTER + OPTIONAL BOTTOM SHEETS ===== */
+.finale-love-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.finale-love-zh {
+  font-family: var(--font-zh);
+  font-size: clamp(1.45rem, 5.4vw, 1.8rem);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: var(--cream-gold);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+
+.finale-love-vi {
+  font-size: 0.74rem;
+  color: var(--blush-pink);
+}
+
 .poster-preview-wrap {
-  height: min(56dvh, 450px);
+  height: min(50dvh, 410px);
   aspect-ratio: 9 / 16;
   border-radius: 14px;
   overflow: hidden;
@@ -1380,11 +1469,12 @@
 }
 
 .finale-actions-dock {
-  margin-top: 12px;
+  margin-top: 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  padding-inline: 12px;
 }
 
 .btn-save-poster {
@@ -1394,7 +1484,7 @@
   background: linear-gradient(135deg, #b8364e 0%, #781a2c 100%);
   color: #fff8ee;
   font-family: var(--font-vi);
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
   box-shadow: 0 10px 24px rgba(10, 4, 5, 0.52);
@@ -1402,18 +1492,100 @@
 
 .finale-secondary-row {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
 }
 
 .btn-finale-sec {
-  padding: 7px 14px;
+  padding: 7px 12px;
   border-radius: 999px;
   border: 1px solid rgba(255, 226, 184, 0.28);
-  background: rgba(24, 10, 14, 0.72);
+  background: rgba(24, 10, 14, 0.76);
   color: var(--cream-gold);
   font-family: var(--font-vi);
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   cursor: pointer;
+}
+
+/* Optional Slide-Up Bottom Sheet Drawer */
+.finale-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  background: rgba(6, 2, 3, 0.68);
+  backdrop-filter: blur(4px);
+}
+
+.finale-sheet-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  max-height: 78dvh;
+  overflow-y: auto;
+  padding: 12px 14px max(22px, env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0;
+  background: linear-gradient(170deg, #2d141a 0%, #16090c 100%);
+  border-top: 1.5px solid rgba(255, 226, 184, 0.35);
+  box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.75);
+  transform: translateY(100%);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.finale-sheet-panel.is-open {
+  transform: translateY(0);
+}
+
+.sheet-drag-pill {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 226, 184, 0.35);
+  margin: 0 auto 8px;
+}
+
+.sheet-close-btn {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 226, 184, 0.3);
+  background: rgba(24, 9, 12, 0.85);
+  color: var(--cream-gold);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.sheet-head {
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.sheet-head h3 {
+  margin: 0;
+  font-family: var(--font-zh);
+  font-size: 1.15rem;
+  color: var(--cream-gold);
+}
+
+.sheet-head p {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  color: var(--blush-pink);
+}
+
+.sheet-coupons-track {
+  padding: 6px 6vw 10px;
+}
+
+.sheet-next100-list {
+  background: linear-gradient(165deg, #fbf6ef 0%, #efe2d1 100%);
+  padding: 12px 14px;
+  border-radius: 14px;
 }
 
 /* Floating Heart Burst */
@@ -1567,5 +1739,5 @@
   .photobooth-strip { width: min(230px, 64vw); }
   .phone-bezel-frame { width: min(210px, 56vw); }
   .rub-polaroid-card { width: min(244px, 68vw); }
-  .poster-preview-wrap { height: min(50dvh, 360px); }
+  .poster-preview-wrap { height: min(43dvh, 295px); }
 }

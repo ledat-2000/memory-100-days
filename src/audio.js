@@ -1,4 +1,4 @@
-const CROSSFADE_SEC = 1.5;
+const CROSSFADE_SEC = 2.0;
 
 function canControlVolume(el) {
   if (!el) return false;
