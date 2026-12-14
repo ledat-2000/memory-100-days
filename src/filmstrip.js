@@ -13,7 +13,6 @@ import {
  * Undated photos (p24, p25, p26) are intentionally excluded from the strip.
  */
 const FILMSTRIP_PHOTO_IDS = {
-  6: "p01",
   8: "p23",
   16: "p14",
   40: "p15",
@@ -36,8 +35,8 @@ const FILMSTRIP_PHOTO_IDS = {
  * - Cao trào: 91..100
  */
 export const CHAPTER_TIMELINE = [
-  { id: "intro", startSec: 0.0, endSec: 3.2, frameStart: 0, frameEnd: 6 },
-  { id: "ch1", startSec: 3.2, endSec: 9.0, frameStart: 6, frameEnd: 21 },
+  { id: "intro", startSec: 0.0, endSec: 3.2, frameStart: 0, frameEnd: 8 },
+  { id: "ch1", startSec: 3.2, endSec: 9.0, frameStart: 8, frameEnd: 21 },
   { id: "ch2", startSec: 9.0, endSec: 15.2, frameStart: 22, frameEnd: 52 },
   { id: "ch3", startSec: 15.2, endSec: 20.6, frameStart: 53, frameEnd: 70 },
   { id: "ch4_video", startSec: 20.6, endSec: 24.8, frameStart: 71, frameEnd: 72 },

@@ -57,7 +57,6 @@ export const SITE_META = {
 };
 
 export const PHOTO_COPY = {
-  p01: { titleVi: "Chuyến xe đêm bên nhau", titleZh: "並肩搭車的夜晚" },
   p02: { titleVi: "Góc phố đêm qua gương cầu", titleZh: "街角凸面鏡裡的我們" },
   p03: { titleVi: "Nắng gió biển xanh cùng nhau", titleZh: "陽光海岸的燦爛笑容" },
   p04: { titleVi: "Đêm dạo phố lấp lánh", titleZh: "夜色裡依然明亮的雙眼" },
@@ -88,12 +87,12 @@ export const PHOTO_COPY = {
 export const CHAPTER_NARRATIVES = {
   intro: {
     tag: "MỞ ĐẦU · KHỞI ĐIỂM",
-    frameRange: [0, 6],
-    subVi: "Từ ngày đầu bên nhau đến những tối trở về cùng chuyến xe đêm.",
+    frameRange: [0, 8],
+    subVi: "Từ ngày đầu bên nhau đến những khung hình đầu tiên ngập tràn tiếng cười.",
   },
   ch1: {
     tag: "CHƯƠNG 01 · THÁNG CHÍN",
-    frameRange: [6, 21],
+    frameRange: [8, 21],
     subVi: "Biển xanh nắng gắt, bóng trái tim trên cát ướt và những tiếng cười vô tư nhất.",
   },
   ch2: {

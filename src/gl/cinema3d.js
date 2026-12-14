@@ -23,8 +23,8 @@ import {
 /** Ballad Phrase-Aligned Timeline (~39.8s total; every featured photo stays >= 1.85s) */
 export const FILM_TIMELINE = [
   { id: "opening", palette: "intro", start: 0.0, end: 1.9, frameStart: 0, frameEnd: 1 },
-  { id: "scene1_sep9", palette: "intro", start: 1.9, end: 5.7, frameStart: 1, frameEnd: 6 },
-  { id: "scene2_sep", palette: "ch1", start: 5.7, end: 11.4, frameStart: 6, frameEnd: 21 },
+  { id: "scene1_sep9", palette: "intro", start: 1.9, end: 5.7, frameStart: 1, frameEnd: 8 },
+  { id: "scene2_sep", palette: "ch1", start: 5.7, end: 11.4, frameStart: 8, frameEnd: 21 },
   { id: "scene3_oct", palette: "ch2", start: 11.4, end: 17.1, frameStart: 22, frameEnd: 52 },
   { id: "scene4_nov", palette: "ch3", start: 17.1, end: 24.5, frameStart: 53, frameEnd: 70 },
   { id: "scene5_video", palette: "ch4_video", start: 24.5, end: 28.3, frameStart: 71, frameEnd: 72 },
@@ -123,8 +123,8 @@ export function initCinematicWebGL({
   let envProp = null;
 
   let grp1 = null;
-  let p01Card = null;
-  let p01Dust = null;
+  let introCard = null;
+  let introDust = null;
 
   let grp2 = null;
   let ch1MainCards = [];
@@ -258,18 +258,18 @@ export function initCinematicWebGL({
     envProp = createEnvelopeProp();
     grp0.add(envProp.group);
 
-    // SCENE 1: 9/9 — GPU Golden Dust -> p01
+    // SCENE 1: 9/9 — GPU Golden Dust -> p23
     grp1 = new THREE.Group();
-    const p01Photo = photoById("p01");
-    p01Card = mediaPool.createPolaroidCard(p01Photo, { enableBack: false });
-    p01Card.group.scale.setScalar(1.36);
-    p01Card.group.position.set(0, 0.04, 0.0);
-    grp1.add(p01Card.group);
+    const introPhoto = photoById("p23");
+    introCard = mediaPool.createPolaroidCard(introPhoto, { enableBack: false });
+    introCard.group.scale.setScalar(1.36);
+    introCard.group.position.set(0, 0.04, 0.0);
+    grp1.add(introCard.group);
 
-    p01Dust = createPhotoDustConvergence(p01Photo, 1.0, 1.28, p01Card.winAspect, { scatterMode: "swirl" });
-    p01Dust.points.scale.setScalar(1.36);
-    p01Dust.points.position.set(0, 0.04, 0.04);
-    grp1.add(p01Dust.points);
+    introDust = createPhotoDustConvergence(introPhoto, 1.0, 1.28, introCard.winAspect, { scatterMode: "swirl" });
+    introDust.points.scale.setScalar(1.36);
+    introDust.points.position.set(0, 0.04, 0.04);
+    grp1.add(introDust.points);
 
     // SCENE 2: 九月 — Centered Main Polaroid (~70% screen) + 3 Distant Dark Blurred Background Cards
     grp2 = new THREE.Group();
@@ -283,7 +283,7 @@ export function initCinematicWebGL({
     });
     const bgSlots = [
       { pid: "p08", x: -0.92, y: 0.42, z: -2.8, r: -0.14 },
-      { pid: "p23", x: 0.95, y: -0.34, z: -3.2, r: 0.12 },
+      { pid: "p03", x: 0.95, y: -0.34, z: -3.2, r: 0.12 },
       { pid: "p11", x: -0.58, y: -0.92, z: -3.6, r: -0.09 },
     ];
     ch1BgCards = bgSlots.map((slot) => {
@@ -413,8 +413,8 @@ export function initCinematicWebGL({
       if (!card?.photo) return;
       card.syncUniforms(mediaPool.getEntry(card.photo.id));
     };
-    refresh(p01Card);
-    p01Dust?.sampleFromImage(mediaPool.getEntry("p01")?.thumbImg);
+    refresh(introCard);
+    introDust?.sampleFromImage(mediaPool.getEntry("p23")?.thumbImg);
     ch1MainCards.forEach(refresh);
     ch1BgCards.forEach(refresh);
     stringCards.forEach(refresh);
@@ -587,7 +587,7 @@ export function initCinematicWebGL({
       postPass.uniforms.uWarmBloom.value = local > 1.1 ? clamp01((local - 1.1) / 0.8) : 0;
     }
 
-    // ==== SCENE 1: 9/9 — GPU Golden Dust Converges Slowly (3s) -> p01 + Handwritten Date (1.9 -> 5.7s) ====
+    // ==== SCENE 1: 9/9 — GPU Golden Dust Converges Slowly (3s) -> p23 + Handwritten Date (1.9 -> 5.7s) ====
     else if (sc.id === "scene1_sep9") {
       showOnlyGroup(grp1);
       const local = t - 1.9; // 0 -> 3.8s
@@ -600,20 +600,20 @@ export function initCinematicWebGL({
       }
 
       const dustGather = clamp01(0.12 + (local / 2.85) * 0.88);
-      p01Dust.mat.uniforms.uProgress.value = dustGather;
-      p01Dust.mat.uniforms.uTime.value = t;
-      p01Dust.mat.uniforms.uPointSize.value = 34.0;
+      introDust.mat.uniforms.uProgress.value = dustGather;
+      introDust.mat.uniforms.uTime.value = t;
+      introDust.mat.uniforms.uPointSize.value = 34.0;
       const dustOp = local < 1.85 ? 1.0 : Math.max(0.0, 1.0 - (local - 1.85) / 0.7);
-      p01Dust.mat.uniforms.uOpacity.value = dustOp;
-      p01Dust.points.visible = dustOp > 0.01;
+      introDust.mat.uniforms.uOpacity.value = dustOp;
+      introDust.points.visible = dustOp > 0.01;
 
       const cardReveal = sineInOut((local - 0.5) / 1.8);
-      p01Card.setOpacity(cardReveal);
-      p01Card.frontMat.uniforms.uDevelop.value = 1.0;
-      p01Card.frontMat.uniforms.uParallax.value.set(Math.sin(t * 0.65) * 0.012, Math.cos(t * 0.52) * 0.01);
-      p01Card.group.scale.setScalar(1.34 + power2Out(local / 3.8) * 0.04);
-      p01Card.group.position.set(0, 0.08, 0);
-      p01Card.group.rotation.set(0, Math.sin(t * 0.4) * 0.025, 0);
+      introCard.setOpacity(cardReveal);
+      introCard.frontMat.uniforms.uDevelop.value = 1.0;
+      introCard.frontMat.uniforms.uParallax.value.set(Math.sin(t * 0.65) * 0.012, Math.cos(t * 0.52) * 0.01);
+      introCard.group.scale.setScalar(1.34 + power2Out(local / 3.8) * 0.04);
+      introCard.group.position.set(0, 0.08, 0);
+      introCard.group.rotation.set(0, Math.sin(t * 0.4) * 0.025, 0);
 
       // Handwritten "2026.09.09" draws cleanly below photo over 0.25 -> 2.3s
       const strokeP = sineInOut((local - 0.25) / 2.0);

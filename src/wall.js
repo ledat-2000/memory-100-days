@@ -8,7 +8,7 @@ const TOUCH_PAUSE_MS = 10000;
 
 /**
  * Dual-mode 3D Polaroid Orbit & Autonomous Digital Photo Frame Director:
- * - Slowly revolves 26 Polaroids in 3D space (1 rev / 40s)
+ * - Slowly revolves 25 Polaroids in 3D space (1 rev / 40s)
  * - Every 3.5s spotlights a memory in center foreground, flips 180deg to show
  *   bilingual note on back for 2.5s, and smoothly glides back to orbit
  * - Pauses 10s on any user tap/drag so the viewer can inspect freely
@@ -53,7 +53,7 @@ export function initMemoryWall(
     <div class="wall-header">
       <div class="wall-title-group">
         <span class="chapter-tag">DIGITAL PHOTO FRAME · KHUNG ẢNH KỸ THUẬT SỐ</span>
-        <h2 class="chapter-title-zh">二十六張瞬間 · 記憶星河</h2>
+        <h2 class="chapter-title-zh">二十五張瞬間 · 記憶星河</h2>
         <p class="chapter-title-vi">Khung Ảnh 3D Tự Động · Lời Nhắn Song Ngữ</p>
       </div>
       <div class="wall-controls-row">
@@ -62,7 +62,7 @@ export function initMemoryWall(
         </span>
         <div class="wall-mode-switch" role="group" aria-label="Chế độ xem tường ảnh">
           <button type="button" class="mode-pill is-active" data-mode="orbit">3D Tự Chạy</button>
-          <button type="button" class="mode-pill" data-mode="grid">Lưới (26)</button>
+          <button type="button" class="mode-pill" data-mode="grid">Lưới (${photos.length})</button>
         </div>
       </div>
     </div>

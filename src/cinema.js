@@ -17,9 +17,9 @@ import { CHAPTER_TIMELINE, timeToFilmFrame, getSegmentForTime } from "./filmstri
  * so the stage Polaroid matches what passes under the 35mm filmstrip lens.
  */
 const STAGE_CUES = [
-  { start: 0.0, end: 1.8, kind: "title", photoId: "p01", zh: "我們的記憶", vi: "100 ngày đầu tiên của chúng mình" },
-  { start: 1.8, end: 3.2, kind: "photo", photoId: "p01" }, // frame 6 (15/09)
-  { start: 3.2, end: 4.5, kind: "photo", photoId: "p23" }, // frame 8 (17/09)
+  { start: 0.0, end: 1.8, kind: "title", photoId: "p23", zh: "我們的記憶", vi: "100 ngày đầu tiên của chúng mình" },
+  { start: 1.8, end: 3.2, kind: "photo", photoId: "p23" }, // frame 8 (17/09)
+  { start: 3.2, end: 4.5, kind: "photo", photoId: "p03" }, // frame 16 (25/09)
   { start: 4.5, end: 5.7, kind: "photo", photoId: "p08" },
   { start: 5.7, end: 7.0, kind: "photo", photoId: "p14" }, // frame 16 (25/09)
   { start: 7.0, end: 8.0, kind: "photo", photoId: "p12" },

@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-07T15:22:30.315Z",
+  "generatedAt": "2026-12-14T08:30:35.249Z",
   "heroPhotoId": "p16",
   "featuredByChapter": {
-    "intro": "p01",
+    "intro": "p23",
     "ch1": "p14",
     "ch2": "p18",
     "ch3": "p09",
@@ -15,9 +15,9 @@
       "titleZh": "我們在一起的第一天",
       "titleVi": "Ngày đầu tiên bên nhau",
       "photos": [
-        "p01"
+        "p23"
       ],
-      "featured": "p01"
+      "featured": "p23"
     },
     {
       "id": "ch1",
@@ -25,7 +25,6 @@
       "titleVi": "Tháng 9 · Khởi đầu",
       "photos": [
         "p08",
-        "p23",
         "p11",
         "p12",
         "p13",
@@ -87,29 +86,6 @@
     }
   ],
   "photos": [
-    {
-      "id": "p01",
-      "chapter": "intro",
-      "date": "",
-      "displayDate": "",
-      "frameOffset": 6,
-      "width": 576,
-      "height": 1024,
-      "thumbWidth": 225,
-      "thumbHeight": 400,
-      "orientation": "portrait",
-      "objectPosition": "50% 24%",
-      "fullSrc": "assets/full/p01.webp",
-      "thumbSrc": "assets/thumb/p01.webp",
-      "blurSrc": "assets/blur/p01.webp",
-      "fallbackJpg": null,
-      "moodColor": "#4d3228",
-      "fullBytes": 17490,
-      "thumbBytes": 4834,
-      "isHero": false,
-      "hasBakedFrame": false,
-      "faces": "Cả hai cận mặt rõ nét trên xe buýt/tàu buổi tối"
-    },
     {
       "id": "p02",
       "chapter": "ch5_best",
@@ -595,7 +571,7 @@
     },
     {
       "id": "p23",
-      "chapter": "ch1",
+      "chapter": "intro",
       "date": "2026-09-17",
       "displayDate": "2026.09.17",
       "frameOffset": null,
@@ -697,7 +673,7 @@
     "height": 720,
     "duration": 4,
     "trimStart": 33.6,
-    "bytes": 991410
+    "bytes": 991411
   },
   "audio": {
     "m4aSrc": "audio/bgm.m4a",
@@ -706,10 +682,10 @@
     "mp3Bytes": 634124
   },
   "stats": {
-    "photoCount": 26,
-    "imagesMB": 1.92,
+    "photoCount": 25,
+    "imagesMB": 1.9,
     "videoKB": 968,
     "audioTotalKB": 1129,
-    "approxAssetsMB": 3.97
+    "approxAssetsMB": 3.95
   }
 }

@@ -1,11 +1,11 @@
 {
   "meta": {
-    "totalPhotos": 26,
+    "totalPhotos": 25,
     "heroPhotoId": "p16",
     "heroNote": "Người dùng chọn p16 (IMG_5227 2.heic - kè đá biển 2026.10.26) làm ảnh Hero mở đầu.",
-    "heroAlternatives": ["p01", "p03", "p09", "p24"],
+    "heroAlternatives": ["p23", "p03", "p09", "p24"],
     "featuredByChapter": {
-      "intro": "p01",
+      "intro": "p23",
       "ch1": "p14",
       "ch2": "p18",
       "ch3": "p09",
@@ -31,14 +31,14 @@
       "id": "intro",
       "titleZh": "我們在一起的第一天",
       "titleVi": "Ngày đầu tiên bên nhau",
-      "photos": ["p01"],
-      "featured": "p01"
+      "photos": ["p23"],
+      "featured": "p23"
     },
     {
       "id": "ch1",
       "titleZh": "九月 · 我們的開始",
       "titleVi": "Tháng 9 · Khởi đầu",
-      "photos": ["p08", "p23", "p11", "p12", "p13", "p14", "p03"],
+      "photos": ["p08", "p11", "p12", "p13", "p14", "p03"],
       "featured": "p14"
     },
     {
@@ -72,18 +72,6 @@
     }
   ],
   "photos": [
-    {
-      "id": "p01",
-      "file": "p01.jpg",
-      "chapter": "intro",
-      "frameOffset": 6,
-      "width": 900,
-      "height": 1600,
-      "orientation": "portrait",
-      "objectPosition": "50% 24%",
-      "faces": "Cả hai cận mặt rõ nét trên xe buýt/tàu buổi tối",
-      "featuredInChapter": "intro"
-    },
     {
       "id": "p02",
       "file": "p02.jpg",
@@ -350,14 +338,15 @@
     {
       "id": "p23",
       "file": "p23.jpg",
-      "chapter": "ch1",
+      "chapter": "intro",
       "date": "2026-09-17",
       "displayDate": "2026.09.17",
       "width": 1067,
       "height": 1600,
       "orientation": "portrait",
       "objectPosition": "48% 42%",
-      "faces": "Selfie màu film cổ điển 9 17 '26, Quang Đạt nháy mắt, Mỹ Lan che miệng cười tít mắt"
+      "faces": "Selfie màu film cổ điển 9 17 '26, Quang Đạt nháy mắt, Mỹ Lan che miệng cười tít mắt",
+      "featuredInChapter": "intro"
     },
     {
       "id": "p24",
