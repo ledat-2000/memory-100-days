@@ -24,24 +24,16 @@ const FILMSTRIP_PHOTO_IDS = {
 };
 
 /**
- * Synchronized 7-chapter piecewise-linear timeline (31.68s matching beats.json duration)
- * mapping movie playback time to exact filmstrip frame ranges:
- * - Intro: 0..6
- * - Ch.1 九月: 6..21
- * - Ch.2 十月: 22..52
- * - Ch.3 十一月: 53..70
- * - Video: 71..72
- * - Khoảnh khắc đẹp nhất: 73..90
- * - Cao trào: 91..100
+ * Synchronized 100-second piecewise-linear timeline (1 second = 1 day, monotonic 0..100).
  */
 export const CHAPTER_TIMELINE = [
-  { id: "intro", startSec: 0.0, endSec: 3.2, frameStart: 0, frameEnd: 8 },
-  { id: "ch1", startSec: 3.2, endSec: 9.0, frameStart: 8, frameEnd: 21 },
-  { id: "ch2", startSec: 9.0, endSec: 15.2, frameStart: 22, frameEnd: 52 },
-  { id: "ch3", startSec: 15.2, endSec: 20.6, frameStart: 53, frameEnd: 70 },
-  { id: "ch4_video", startSec: 20.6, endSec: 24.8, frameStart: 71, frameEnd: 72 },
-  { id: "ch5_best", startSec: 24.8, endSec: 28.9, frameStart: 73, frameEnd: 90 },
-  { id: "climax", startSec: 28.9, endSec: 31.1, frameStart: 91, frameEnd: 100 },
+  { id: "intro", startSec: 0.0, endSec: 6.966, frameStart: 0, frameEnd: 7 },
+  { id: "ch1", startSec: 6.966, endSec: 27.899, frameStart: 7, frameEnd: 28 },
+  { id: "ch2", startSec: 27.899, endSec: 49.528, frameStart: 28, frameEnd: 50 },
+  { id: "ch3", startSec: 49.528, endSec: 64.18, frameStart: 50, frameEnd: 64 },
+  { id: "ch4_video", startSec: 64.18, endSec: 76.382, frameStart: 64, frameEnd: 76 },
+  { id: "ch5_best", startSec: 76.382, endSec: 94.18, frameStart: 76, frameEnd: 94 },
+  { id: "climax", startSec: 94.18, endSec: 100.0, frameStart: 94, frameEnd: 100 },
 ];
 
 export function timeToFilmFrame(tSec) {
@@ -205,11 +197,15 @@ export function initFilmstrip(rootEl, { onFrameChange } = {}) {
     rootEl.classList.toggle("is-expanded", Boolean(expanded || isClimax));
 
     const roundedK = Math.round(clampedK);
-    if (roundedK !== lastIntK) {
-      lastIntK = roundedK;
-      if (dayZhEl) dayZhEl.textContent = `第 ${roundedK} 天`;
-      if (dayViEl) dayViEl.textContent = `Ngày ${roundedK}`;
-      onFrameChange?.(roundedK, clampedK);
+    const displayDay =
+      clampedK >= 98.37
+        ? TOTAL_MILESTONE_DAYS
+        : Math.min(TOTAL_MILESTONE_DAYS - 1, Math.max(1, Math.floor(clampedK + 0.001) + 1));
+    if (displayDay !== lastIntK) {
+      lastIntK = displayDay;
+      if (dayZhEl) dayZhEl.textContent = `第 ${displayDay} 天`;
+      if (dayViEl) dayViEl.textContent = `Ngày ${displayDay}`;
+      onFrameChange?.(displayDay, clampedK);
     }
 
     hydrateAhead(clampedK);

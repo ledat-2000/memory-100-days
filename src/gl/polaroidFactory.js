@@ -415,7 +415,8 @@ export function createMediaPool() {
     const fullTex = mainImg ? makeThreeTexture(mainImg, { srgb: true }) : null;
     const blurTex = blurImg ? makeThreeTexture(blurImg, { srgb: true }) : fullTex;
     const frontChinTex = buildFrontChinTexture(photo);
-    const backTex = buildPostcardBackTexture(photo, thumbImg || mainImg);
+    // Defer heavy 512x640 Postcard Back canvas generation until Digital Photo Frame Mode needs it
+    const backTex = null;
 
     const entry = {
       photo,
@@ -425,6 +426,10 @@ export function createMediaPool() {
       blurTex,
       frontChinTex,
       backTex,
+      getBackTex() {
+        if (!this.backTex) this.backTex = buildPostcardBackTexture(photo, thumbImg || mainImg);
+        return this.backTex;
+      },
     };
     cache.set(photo.id, entry);
     return entry;
@@ -500,7 +505,7 @@ export function createMediaPool() {
     if (enableBack) {
       backMat = new THREE.ShaderMaterial({
         uniforms: {
-          uBackTex: { value: data.backTex },
+          uBackTex: { value: enableBack && data.getBackTex ? data.getBackTex() : data.backTex },
           uBend: frontMat.uniforms.uBend,
           uFlutter: frontMat.uniforms.uFlutter,
           uCurl: frontMat.uniforms.uCurl,
@@ -564,7 +569,7 @@ export function createMediaPool() {
         frontMat.uniforms.uUvScale.value.copy(uvInfo.scale);
         frontMat.uniforms.uUvOffset.value.copy(uvInfo.offset);
         frontMat.uniforms.uFocus.value.copy(uvInfo.focus);
-        if (backMat) backMat.uniforms.uBackTex.value = entry.backTex;
+        if (backMat && entry.getBackTex) backMat.uniforms.uBackTex.value = entry.getBackTex();
       },
     };
   }

@@ -26,8 +26,11 @@ const PUBLIC_DIR = path.join(PROJECT_ROOT, "public");
 const FULL_DIR = path.join(PUBLIC_DIR, "assets", "full");
 const THUMB_DIR = path.join(PUBLIC_DIR, "assets", "thumb");
 const BLUR_DIR = path.join(PUBLIC_DIR, "assets", "blur");
+const ORIGINAL_DIR = path.join(PUBLIC_DIR, "assets", "original");
 const JPG_DIR = path.join(PUBLIC_DIR, "assets", "jpg");
 const AUDIO_OUT_DIR = path.join(PUBLIC_DIR, "audio");
+
+const NIGHT_BRIGHTEN_IDS = new Set(["p02", "p04", "p05", "p06", "p07", "p08", "p09", "p23"]);
 
 const FFMPEG = "/Users/dat/.local/bin/ffmpeg";
 const FFPROBE = "/Users/dat/.local/bin/ffprobe";
@@ -80,6 +83,7 @@ async function processPhoto(photo, isHero) {
   const fullOut = path.join(FULL_DIR, `${photo.id}.webp`);
   const thumbOut = path.join(THUMB_DIR, `${photo.id}.webp`);
   const blurOut = path.join(BLUR_DIR, `${photo.id}.webp`);
+  const origOut = path.join(ORIGINAL_DIR, `${photo.id}.webp`);
 
   // Check source existence (never mutate source)
   const rawBuffer = await readFile(inputPath);
@@ -91,15 +95,31 @@ async function processPhoto(photo, isHero) {
     orientedBuffer = await sharp(orientedBuffer).rotate(-90).toBuffer();
   }
 
-  const fullPipeline = sharp(orientedBuffer)
+  // Keep un-brightened original in assets/original for night photos (and bake bright version for web)
+  let workBuffer = orientedBuffer;
+  const isNight = NIGHT_BRIGHTEN_IDS.has(photo.id);
+  if (isNight) {
+    await sharp(orientedBuffer)
+      .resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 80, effort: 4 })
+      .toFile(origOut);
+
+    // Gentle shadow/midtone lift (gamma ~1.15) preserving rich highlights & skin tones
+    workBuffer = await sharp(orientedBuffer)
+      .gamma(1.16)
+      .modulate({ brightness: 1.07, saturation: 1.04 })
+      .toBuffer();
+  }
+
+  const fullPipeline = sharp(workBuffer)
     .resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 82, effort: 5 });
 
-  const thumbPipeline = sharp(orientedBuffer)
+  const thumbPipeline = sharp(workBuffer)
     .resize({ width: 400, height: 400, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 78, effort: 5 });
 
-  const blurPipeline = sharp(orientedBuffer)
+  const blurPipeline = sharp(workBuffer)
     .resize({ width: 220, height: 220, fit: "inside", withoutEnlargement: true })
     .blur(4.5)
     .webp({ quality: 72, effort: 4 });
@@ -108,13 +128,13 @@ async function processPhoto(photo, isHero) {
     fullPipeline.toFile(fullOut),
     thumbPipeline.toFile(thumbOut),
     blurPipeline.toFile(blurOut),
-    sharp(orientedBuffer).resize(64, 64, { fit: "cover" }).stats(),
+    sharp(workBuffer).resize(64, 64, { fit: "cover" }).stats(),
   ]);
 
   let fallbackJpg = null;
   if (isHero) {
     const heroJpgOut = path.join(JPG_DIR, `${photo.id}.jpg`);
-    await sharp(orientedBuffer)
+    await sharp(workBuffer)
       .resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 82, mozjpeg: true })
       .toFile(heroJpgOut);
@@ -136,6 +156,7 @@ async function processPhoto(photo, isHero) {
     fullSrc: `assets/full/${photo.id}.webp`,
     thumbSrc: `assets/thumb/${photo.id}.webp`,
     blurSrc: `assets/blur/${photo.id}.webp`,
+    originalSrc: isNight ? `assets/original/${photo.id}.webp` : null,
     fallbackJpg,
     moodColor: computeMoodHex(stats),
     fullBytes: fullInfo.size,
@@ -171,7 +192,7 @@ async function prepareVideo(videoSpec) {
     "-c:v",
     "h264_videotoolbox",
     "-b:v",
-    "1100k",
+    "850k",
     "-pix_fmt",
     "yuv420p",
     "-movflags",
@@ -247,7 +268,7 @@ async function prepareAudio() {
       "-c:a",
       "aac",
       "-b:a",
-      "128k",
+      "80k",
       "-movflags",
       "+faststart",
       outM4a,
@@ -262,7 +283,7 @@ async function prepareAudio() {
       "-c:a",
       "libmp3lame",
       "-b:a",
-      "160k",
+      "80k",
       outMp3,
     ]),
   ]);
@@ -282,15 +303,24 @@ async function main() {
     mkdir(FULL_DIR, { recursive: true }),
     mkdir(THUMB_DIR, { recursive: true }),
     mkdir(BLUR_DIR, { recursive: true }),
+    mkdir(ORIGINAL_DIR, { recursive: true }),
     mkdir(JPG_DIR, { recursive: true }),
     mkdir(AUDIO_OUT_DIR, { recursive: true }),
   ]);
 
+  // Keep deterministic chronological order in generated manifest (dated ascending, undated before climax)
+  const sortedSpecPhotos = [...photosSpec.photos].sort((a, b) => {
+    const da = a.date || "9999-12-31";
+    const db = b.date || "9999-12-31";
+    if (da !== db) return da.localeCompare(db);
+    return a.id.localeCompare(b.id);
+  });
+
   const heroId = photosSpec.meta.heroPhotoId;
-  console.log(`Preparing ${photosSpec.photos.length} photos (Hero=${heroId}), video v01, and bass-boost audio...`);
+  console.log(`Preparing ${sortedSpecPhotos.length} photos (Hero=${heroId}), video v01, and 100s bass-boost audio...`);
 
   const [processedPhotos, processedVideo, processedAudio] = await Promise.all([
-    runPool(photosSpec.photos, (p) => processPhoto(p, p.id === heroId)),
+    runPool(sortedSpecPhotos, (p) => processPhoto(p, p.id === heroId)),
     prepareVideo(photosSpec.meta.video),
     prepareAudio(),
   ]);

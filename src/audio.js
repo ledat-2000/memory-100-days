@@ -1,5 +1,3 @@
-import { AUDIO_META, VOICE_ENABLED } from "./config.js";
-
 const CROSSFADE_SEC = 1.5;
 
 function canControlVolume(el) {
@@ -22,8 +20,21 @@ function canControlVolume(el) {
  * - Smooth 1.5s crossfade looping & optional VOICE_ENABLED ducking
  */
 export function createAudioEngine(audioEl) {
-  const beats = AUDIO_META.beats || [];
-  const durationFallback = AUDIO_META.duration || 31.68;
+  let beats = [];
+  let durationFallback = 100.032;
+  let beatsLoadPromise = null;
+  function ensureBeatsLoaded() {
+    if (!beatsLoadPromise) {
+      beatsLoadPromise = import("./beats.json")
+        .then((mod) => {
+          const data = mod.default || mod;
+          beats = data.beats || [];
+          durationFallback = data.duration || 100.032;
+        })
+        .catch(() => {});
+    }
+    return beatsLoadPromise;
+  }
   const listeners = new Set();
 
   let deckA = audioEl;
@@ -31,7 +42,7 @@ export function createAudioEngine(audioEl) {
   if (deckA && typeof document !== "undefined") {
     deckB = deckA.cloneNode(true);
     deckB.removeAttribute("id");
-    deckB.preload = "auto";
+    deckB.preload = "none";
     deckB.loop = false;
     deckB.muted = deckA.muted;
     deckA.loop = false;
@@ -57,12 +68,6 @@ export function createAudioEngine(audioEl) {
   let masterGain = null;
   const deckGains = [];
   let webAudioReady = false;
-
-  // Voice & RMS Analyser state (for optional VOICE_ENABLED mode)
-  let voiceAudio = null;
-  let voiceAnalyser = null;
-  let voiceData = null;
-  let voiceActive = false;
 
   const activeDeck = () => decks[activeIdx] || deckA;
   const standbyDeck = () => decks[1 - activeIdx] || null;
@@ -186,6 +191,8 @@ export function createAudioEngine(audioEl) {
   });
 
   async function play() {
+    ensureBeatsLoaded();
+    if (deckB) deckB.preload = "auto";
     const cur = activeDeck();
     if (!cur) return false;
     try {
@@ -281,58 +288,19 @@ export function createAudioEngine(audioEl) {
     applyDeckGain(activeIdx, 1);
   }
 
-  /** Optional Voice Recording player with 15% ducking + Web Audio RMS analyzer */
-  async function playVoiceTrack(src = "voice.mp3", { onRms, onEnded } = {}) {
-    if (!VOICE_ENABLED || !src) return false;
-    try {
-      ensureAudioGraph();
-      voiceActive = true;
-      setDuckGain(0.15, 700);
-      voiceAudio = new Audio(src);
-      voiceAudio.crossOrigin = "anonymous";
-      if (audioCtx) {
-        if (audioCtx.state === "suspended") await audioCtx.resume();
-        const source = audioCtx.createMediaElementSource(voiceAudio);
-        voiceAnalyser = audioCtx.createAnalyser();
-        voiceAnalyser.fftSize = 256;
-        voiceData = new Uint8Array(voiceAnalyser.fftSize);
-        source.connect(voiceAnalyser);
-        voiceAnalyser.connect(audioCtx.destination);
-      }
-
-      let rmsRaf = 0;
-      const pumpRms = () => {
-        if (!voiceActive) return;
-        let rms = 0;
-        if (voiceAnalyser && voiceData) {
-          voiceAnalyser.getByteTimeDomainData(voiceData);
-          let sum = 0;
-          for (let i = 0; i < voiceData.length; i++) {
-            const v = (voiceData[i] - 128) / 128;
-            sum += v * v;
-          }
-          rms = Math.min(1, Math.sqrt(sum / voiceData.length) * 3.4);
-        }
-        onRms?.(rms);
-        rmsRaf = requestAnimationFrame(pumpRms);
-      };
-
-      voiceAudio.addEventListener("ended", () => {
-        voiceActive = false;
-        cancelAnimationFrame(rmsRaf);
-        setDuckGain(0, 1200);
-        onRms?.(0);
-        onEnded?.();
-      });
-
-      await voiceAudio.play();
-      pumpRms();
-      return true;
-    } catch {
-      voiceActive = false;
-      onEnded?.();
-      return false;
+  function ensureResume() {
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
     }
+    const cur = activeDeck();
+    if (playing && cur && cur.paused) {
+      cur.play().catch(() => {});
+    }
+  }
+
+  function getCurrentTime() {
+    const cur = activeDeck();
+    return cur ? cur.currentTime || 0 : 0;
   }
 
   /** Measure real-time 40-150Hz sub-bass energy normalized [0..1] */
@@ -424,8 +392,10 @@ export function createAudioEngine(audioEl) {
     pause,
     toggle,
     restartFromBeginning,
+    ensureResume,
+    ensureBeatsLoaded,
+    getCurrentTime,
     setDuckGain,
-    playVoiceTrack,
     onChange,
     getBeatPulse,
     isPlaying: () => playing && !muted,

@@ -1,0 +1,456 @@
+/* ===== POST-MOVIE STORY MODALS: CREAM LETTER, COUPONS, NEXT 100 ===== */
+.story-modal-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 14px;
+  background: radial-gradient(circle at 50% 38%, rgba(43, 20, 24, 0.62) 0%, rgba(16, 7, 9, 0.82) 100%);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  animation: fadeSlideUp 0.48s ease both;
+}
+
+.parchment-letter-card,
+.parchment-notebook-card {
+  position: relative;
+  width: min(358px, 92vw);
+  max-height: 86dvh;
+  padding: 26px 20px 20px;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #fbf6ef 0%, #efe2d1 100%);
+  color: #4f1d27;
+  box-shadow: 0 24px 52px rgba(8, 3, 4, 0.75);
+  display: flex;
+  flex-direction: column;
+}
+
+.letter-washi {
+  left: 24px;
+  top: -9px;
+}
+
+.letter-eyebrow {
+  margin: 0 0 10px;
+  text-align: center;
+  font-family: var(--font-zh);
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #7d293a;
+}
+
+.letter-scroll-area {
+  overflow-y: auto;
+  padding-right: 4px;
+  flex: 1 1 auto;
+}
+
+.letter-text-zh {
+  margin: 0;
+  font-family: var(--font-zh);
+  font-size: 0.9rem;
+  line-height: 1.72;
+  letter-spacing: 0.04em;
+  color: #431820;
+}
+
+.letter-divider {
+  margin: 10px 0;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #a64659;
+}
+
+.letter-text-vi {
+  margin: 0;
+  font-family: var(--font-vi);
+  font-size: 0.82rem;
+  line-height: 1.62;
+  color: #5b2630;
+}
+
+.btn-letter-continue {
+  margin: 14px auto 0;
+  padding: 11px 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(117, 27, 44, 0.25);
+  background: linear-gradient(135deg, #9d2c42 0%, #6d1829 100%);
+  color: #fff6ea;
+  font-family: var(--font-vi);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(72, 16, 26, 0.35);
+}
+
+/* Interactive Coupons Stage */
+.interactive-stage-shell {
+  width: min(372px, 95vw);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.interactive-head .interactive-title-zh {
+  margin: 0;
+  font-family: var(--font-zh);
+  font-size: clamp(1.3rem, 5vw, 1.6rem);
+  color: var(--cream-gold);
+  letter-spacing: 0.1em;
+}
+
+.interactive-head .interactive-title-vi {
+  margin: 2px 0;
+  font-size: 0.9rem;
+  color: var(--blush-pink);
+  font-weight: 500;
+}
+
+.interactive-head .interactive-hint {
+  margin: 2px 0 0;
+  font-size: 0.74rem;
+  color: rgba(255, 240, 224, 0.76);
+}
+
+.interactive-head.dark-ink .interactive-title-zh {
+  color: #531e28;
+  font-size: clamp(1.12rem, 4.4vw, 1.32rem);
+}
+
+.interactive-head.dark-ink .interactive-title-vi {
+  color: #7d293a;
+  font-size: 0.84rem;
+}
+
+.coupons-carousel-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+
+.coupons-track {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 8px 24px;
+  scrollbar-width: none;
+}
+
+.coupons-track::-webkit-scrollbar {
+  display: none;
+}
+
+.coupon-ticket {
+  position: relative;
+  flex: 0 0 min(286px, 78vw);
+  scroll-snap-align: center;
+  border: none;
+  padding: 0;
+  background: linear-gradient(160deg, #fcf5eb 0%, #f1e1cd 100%);
+  border-radius: 14px;
+  color: #531e28;
+  text-align: left;
+  display: flex;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 16px 34px rgba(10, 4, 5, 0.65);
+  transition: transform 0.25s ease, opacity 0.25s ease;
+  /* Serrated ticket notch punch-outs top & bottom along stub seam */
+  -webkit-mask-image:
+    radial-gradient(circle at 72% 0%, transparent 8px, #000 8.5px),
+    radial-gradient(circle at 72% 100%, transparent 8px, #000 8.5px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle at 72% 0%, transparent 8px, #000 8.5px),
+    radial-gradient(circle at 72% 100%, transparent 8px, #000 8.5px);
+  mask-composite: intersect;
+}
+
+.coupon-ticket-main {
+  flex: 0 0 72%;
+  padding: 20px 14px 20px 16px;
+  border-right: 2px dashed rgba(142, 42, 62, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.coupon-icon {
+  font-size: 1.35rem;
+}
+
+.coupon-zh {
+  font-family: var(--font-zh);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: #4f1d27;
+  line-height: 1.35;
+}
+
+.coupon-vi {
+  font-size: 0.8rem;
+  color: #6e313c;
+  line-height: 1.4;
+}
+
+.coupon-stub {
+  flex: 1 1 28%;
+  padding: 14px 8px;
+  background: rgba(157, 44, 66, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.38s ease;
+}
+
+.coupon-stub-action {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: #8f283c;
+  line-height: 1.3;
+}
+
+.coupon-ticket.is-torn .coupon-stub {
+  transform: translate(18px, 14px) rotate(16deg);
+  opacity: 0.32;
+}
+
+.coupon-ticket.is-torn .coupon-ticket-main {
+  opacity: 0.72;
+}
+
+.coupon-stamp {
+  display: none;
+  margin-top: 4px;
+  padding: 2px 7px;
+  border: 1.5px solid #9d2c42;
+  border-radius: 5px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #9d2c42;
+  transform: rotate(-4deg);
+  width: fit-content;
+}
+
+.coupon-ticket.is-torn .coupon-stamp {
+  display: inline-block;
+}
+
+.coupons-dots {
+  display: flex;
+  gap: 7px;
+  justify-content: center;
+}
+
+.coupon-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  border: none;
+  padding: 0;
+  background: rgba(255, 226, 184, 0.28);
+  cursor: pointer;
+}
+
+.coupon-dot.is-active {
+  background: var(--cream-gold);
+  width: 18px;
+}
+
+.floating-heart-burst {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+  font-size: 1rem;
+  color: #f4b6c2;
+  animation: burstFloat 0.9s ease-out forwards;
+}
+
+@keyframes burstFloat {
+  0% { opacity: 1; transform: translate(0, 0) scale(0.8); }
+  100% { opacity: 0; transform: translate(var(--dx, 0px), var(--dy, -70px)) scale(1.35); }
+}
+
+/* Next 100 Days Handwritten Checklist */
+.next100-list {
+  list-style: none;
+  margin: 14px 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.next100-item {
+  opacity: 0;
+  transform: translateY(8px);
+  animation: fadeSlideUp 0.45s ease forwards;
+}
+
+.next100-btn {
+  width: 100%;
+  border: none;
+  border-bottom: 1px dashed rgba(138, 42, 58, 0.22);
+  background: transparent;
+  padding: 7px 4px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hand-check-svg {
+  flex: 0 0 22px;
+  margin-top: 2px;
+}
+
+.hand-check-mark {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+  transition: stroke-dashoffset 0.28s ease;
+}
+
+.next100-item.is-checked .hand-check-mark {
+  stroke-dashoffset: 0;
+}
+
+.next100-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.next100-zh {
+  font-family: var(--font-zh);
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: #4b1a24;
+}
+
+.next100-vi {
+  font-size: 0.78rem;
+  color: #70333e;
+}
+
+/* ===== CSS 3D FALLBACK / LITE MODE ===== */
+.css-fallback-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 14px 28px;
+  background: radial-gradient(circle at 50% 42%, #2b1418 0%, #1a0d10 100%);
+  pointer-events: auto;
+}
+
+.lite-chapter-top {
+  text-align: center;
+}
+
+.lite-chapter-top h2 {
+  margin: 0;
+  font-family: var(--font-zh);
+  font-size: 1.35rem;
+  color: var(--cream-gold);
+}
+
+.lite-chapter-top p {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--blush-pink);
+}
+
+.css-fallback-card {
+  width: min(306px, 84vw);
+  padding: 10px 10px 14px;
+  border-radius: 8px;
+  background: #faf5ee;
+  color: #531e28;
+  box-shadow: 0 22px 48px rgba(10, 4, 5, 0.7);
+  animation: fadeSlideUp 0.45s ease both;
+}
+
+.css-fallback-card img,
+.css-fallback-card video {
+  width: 100%;
+  aspect-ratio: 4 / 4.2;
+  object-fit: cover;
+  border-radius: 3px;
+  display: block;
+}
+
+.css-fallback-chin {
+  padding-top: 9px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.css-fallback-chin .lite-cap-zh {
+  font-family: var(--font-zh);
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #531e28;
+}
+
+.css-fallback-chin .lite-cap-vi {
+  font-size: 0.78rem;
+  color: #70333e;
+}
+
+.lite-day-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(26, 13, 16, 0.7);
+  border: 1px solid rgba(255, 226, 184, 0.24);
+  font-size: 0.78rem;
+  color: var(--cream-gold);
+}
+
+.lite-grid-gallery {
+  width: min(360px, 94vw);
+  max-height: 76dvh;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.lite-grid-item {
+  background: #faf5ee;
+  padding: 6px 6px 8px;
+  border-radius: 6px;
+  color: #531e28;
+  text-align: center;
+}
+
+.lite-grid-item img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 3px;
+}
+
+.lite-grid-item span {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+

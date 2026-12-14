@@ -2,7 +2,6 @@
   "meta": {
     "totalPhotos": 25,
     "heroPhotoId": "p16",
-    "heroNote": "Người dùng chọn p16 (IMG_5227 2.heic - kè đá biển 2026.10.26) làm ảnh Hero mở đầu.",
     "heroAlternatives": ["p23", "p03", "p09", "p24"],
     "featuredByChapter": {
       "intro": "p23",
@@ -21,10 +20,8 @@
       "height": 720,
       "duration": 38.97,
       "trimStart": 33.6,
-      "trimDuration": 4.0,
-      "trimReason": "Khoảnh khắc hai người ngồi cạnh nhau mặc áo đôi xám, nghiêng đầu sát nhau cùng nhìn điện thoại và mỉm cười dịu dàng (33.6s–37.6s, trước khi đứng dậy ở giây 38)."
-    },
-    "orientationNote": "p03.jpg và p04.jpg trong _web/ hiện có kích thước 900x1600 nhưng hình ảnh bên trong đang xoay ngang 90 độ theo chiều kim đồng hồ; khuyến nghị xoay -90 độ (CCW) trong scripts/prepare.mjs."
+      "trimDuration": 4.0
+    }
   },
   "chapters": [
     {
@@ -38,14 +35,14 @@
       "id": "ch1",
       "titleZh": "九月 · 我們的開始",
       "titleVi": "Tháng 9 · Khởi đầu",
-      "photos": ["p08", "p11", "p12", "p13", "p14", "p03"],
+      "photos": ["p08", "p11", "p12", "p13", "p03", "p14"],
       "featured": "p14"
     },
     {
       "id": "ch2",
       "titleZh": "十月 · 一起去走走",
       "titleVi": "Tháng 10 · Cùng nhau rong chơi",
-      "photos": ["p15", "p16", "p10", "p17", "p18", "p19", "p20"],
+      "photos": ["p15", "p10", "p17", "p19", "p20", "p16", "p18"],
       "featured": "p18"
     },
     {
@@ -90,14 +87,12 @@
       "chapter": "ch1",
       "date": "2026-09-25",
       "displayDate": "2026.09.25",
-      "width": 900,
-      "height": 1600,
-      "orientation": "portrait",
-      "naturalOrientation": "landscape",
+      "width": 1600,
+      "height": 900,
+      "orientation": "landscape",
       "needsRotateCCW90": true,
       "objectPosition": "46% 42%",
-      "objectPositionRaw": "50% 50%",
-      "faces": "Cả hai selfie dưới nắng biển, Quang Đạt cười rạng rỡ, Mỹ Lan giơ tay chữ V (file gốc _web đang xoay ngang 90 độ)"
+      "faces": "Cả hai selfie dưới nắng biển, Quang Đạt cười rạng rỡ, Mỹ Lan giơ tay chữ V"
     },
     {
       "id": "p04",
@@ -105,14 +100,12 @@
       "chapter": "ch3",
       "date": "2026-11-16",
       "displayDate": "2026.11.16",
-      "width": 900,
-      "height": 1600,
-      "orientation": "portrait",
-      "naturalOrientation": "landscape",
+      "width": 1600,
+      "height": 900,
+      "orientation": "landscape",
       "needsRotateCCW90": true,
       "objectPosition": "48% 48%",
-      "objectPositionRaw": "54% 50%",
-      "faces": "Selfie ban đêm ngoài trời, rõ mặt cả hai, Mỹ Lan giơ tay chữ V (file gốc _web đang xoay ngang 90 độ)"
+      "faces": "Selfie ban đêm ngoài trời, rõ mặt cả hai, Mỹ Lan giơ tay chữ V"
     },
     {
       "id": "p05",

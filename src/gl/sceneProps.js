@@ -247,10 +247,10 @@ export function createPhotoDustConvergence(photo, cardWidth, cardHeight, winAspe
 }
 
 /** Scene 3: Warm Tungsten Fairy String Wire + Bulbs + Wooden Clothespins */
-export function createStringLightsProp(bulbCount = 13, cardSlots = 5) {
+export function createStringLightsProp(bulbCount = 15, cardSlots = 6) {
   const group = new THREE.Group();
   const points = [];
-  const halfSpan = 5.4;
+  const halfSpan = cardSlots >= 6 ? 6.6 : 5.4;
   for (let i = 0; i <= 28; i++) {
     const t = i / 28;
     const x = -halfSpan + t * halfSpan * 2;
@@ -292,7 +292,7 @@ export function createStringLightsProp(bulbCount = 13, cardSlots = 5) {
   const clipGeo = new THREE.BoxGeometry(0.065, 0.2, 0.055);
   const clipMat = new THREE.MeshStandardMaterial({ color: "#b67e52", roughness: 0.82 });
   for (let i = 0; i < cardSlots; i++) {
-    const t = 0.14 + (i / Math.max(1, cardSlots - 1)) * 0.72;
+    const t = cardSlots >= 6 ? 0.1 + (i / (cardSlots - 1)) * 0.8 : 0.14 + (i / Math.max(1, cardSlots - 1)) * 0.72;
     const pt = curve.getPointAt(t);
     const clip = new THREE.Mesh(clipGeo, clipMat);
     clip.position.copy(pt).add(new THREE.Vector3(0, -0.05, 0.02));
@@ -518,7 +518,7 @@ export function createDenseHeartCollageProp(photos, mediaPool) {
     const entry = mediaPool.getEntry(p.id);
     const mat = new THREE.MeshBasicMaterial({
       map: entry?.fullTex || null,
-      color: new THREE.Color("#f7e5d8"),
+      color: new THREE.Color("#ffffff"),
       transparent: true,
       opacity: 1,
       side: THREE.FrontSide,
@@ -536,13 +536,13 @@ export function createDenseHeartCollageProp(photos, mediaPool) {
     group.add(tile);
   }
 
-  // Center Hero p16 card embedded in front of heart
+  // Center Hero p16 card embedded in front of heart (bright crisp diffuse)
   const heroEntry = mediaPool.getEntry(photos.find((p) => p.isHero)?.id || photos[0].id);
   const heroFront = new THREE.Mesh(
     new THREE.PlaneGeometry(0.86, 0.72),
     new THREE.MeshBasicMaterial({
       map: heroEntry?.fullTex || null,
-      color: new THREE.Color("#f8e8dc"),
+      color: new THREE.Color("#ffffff"),
       transparent: true,
       side: THREE.FrontSide,
     })
@@ -550,7 +550,7 @@ export function createDenseHeartCollageProp(photos, mediaPool) {
   heroFront.position.set(0, 0.12, 0.11);
   group.add(heroFront);
 
-  // Soft Glowing Heart Outline Halo around edges (replaces clipart backing!)
+  // Soft Glowing Pink Heart Outline Halo around edges
   const haloCanvas = document.createElement("canvas");
   haloCanvas.width = 512;
   haloCanvas.height = 512;
@@ -566,10 +566,10 @@ export function createDenseHeartCollageProp(photos, mediaPool) {
     else hctx.lineTo(pt.x, pt.y);
   }
   hctx.closePath();
-  hctx.shadowColor = "rgba(255, 226, 184, 0.95)";
-  hctx.shadowBlur = 44;
-  hctx.strokeStyle = "rgba(255, 226, 184, 0.65)";
-  hctx.lineWidth = 10;
+  hctx.shadowColor = "rgba(255, 164, 202, 0.98)";
+  hctx.shadowBlur = 46;
+  hctx.strokeStyle = "rgba(244, 182, 194, 0.85)";
+  hctx.lineWidth = 12;
   hctx.stroke();
   hctx.restore();
 
@@ -580,7 +580,7 @@ export function createDenseHeartCollageProp(photos, mediaPool) {
   const rimHaloMat = new THREE.MeshBasicMaterial({
     map: haloTex,
     transparent: true,
-    opacity: 0.75,
+    opacity: 0.88,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });

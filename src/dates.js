@@ -68,3 +68,18 @@ export function getTaipeiDayNumber(dateInput = new Date()) {
 }
 
 export const DATE_RANGE_DOT = `${formatDotDate(START_DATE)} — ${formatDotDate(ANNIVERSARY_DATE)}`;
+
+/**
+ * Compute bilingual live together status & optional countdown before 2026-12-18
+ * strictly using Asia/Taipei calendar day.
+ */
+export function formatLiveTogetherStatus(dateInput = new Date()) {
+  const n = Math.max(0, getTaipeiDayNumber(dateInput));
+  const main = `今天是我們在一起的第 ${n} 天 · Hôm nay là ngày thứ ${n}`;
+  let countdown = "";
+  if (n < TOTAL_MILESTONE_DAYS) {
+    const remain = TOTAL_MILESTONE_DAYS - n;
+    countdown = `距離100天還有 ${remain} 天 · Còn ${remain} ngày nữa là tròn 100 ngày`;
+  }
+  return { days: n, main, countdown };
+}

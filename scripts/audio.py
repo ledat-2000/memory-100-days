@@ -30,9 +30,10 @@ OUT_BEATS_JSON = PROJECT_ROOT / "src" / "beats.json"
 FFMPEG = "/Users/dat/.local/bin/ffmpeg"
 FFPROBE = "/Users/dat/.local/bin/ffprobe"
 
-TARGET_MIN_DUR = 30.0
-TARGET_MAX_DUR = 32.0
-PRE_ROLL_SEC = 0.45  # breathing room so fade-in settles before first vocal syllable
+TARGET_MIN_DUR = 99.6
+TARGET_MAX_DUR = 100.4
+TARGET_EXACT_DUR = 100.0
+PRE_ROLL_SEC = 0.35  # breathing room so fade-in settles before vocal entrance
 
 
 @dataclass
@@ -86,9 +87,8 @@ def find_chorus_window(
     y: np.ndarray, sr: int, hop_length: int = 512
 ) -> tuple[ChorusCandidate, list[ChorusCandidate], float, np.ndarray, np.ndarray, np.ndarray]:
     """
-    Use RMS energy, onset strength, and beat tracking to pick a 30-32s chorus/climax
-    window aligned cleanly to musical bar/beat boundaries where energy begins rising
-    and ends at a phrase cadence.
+    Pick the cleanest ~100.0s beat-aligned window where the emotional chorus climax
+    falls inside the final 30s (70s..100s), building cleanly from verse/pre-chorus.
     """
     tempo_arr, beat_frames = librosa.beat.beat_track(y=y, sr=sr, hop_length=hop_length)
     tempo = float(np.atleast_1d(tempo_arr)[0])
@@ -97,81 +97,67 @@ def find_chorus_window(
     rms = librosa.feature.rms(y=y, frame_length=2048, hop_length=hop_length)[0]
     times = librosa.frames_to_time(np.arange(len(rms)), sr=sr, hop_length=hop_length)
 
-    # Smooth RMS over ~1.5s to identify sustained chorus sections vs brief peaks
-    smooth_win = max(1, int(round(1.5 * sr / hop_length)))
+    smooth_win = max(1, int(round(1.8 * sr / hop_length)))
     kernel = np.ones(smooth_win) / smooth_win
     rms_smooth = np.convolve(rms, kernel, mode="same")
 
-    # Local instantaneous RMS (~0.35s) to prefer clean vocal/phrase gaps at boundaries
-    short_win = max(1, int(round(0.35 * sr / hop_length)))
+    short_win = max(1, int(round(0.45 * sr / hop_length)))
     rms_short = np.convolve(rms, np.ones(short_win) / short_win, mode="same")
 
-    # Ignore first 40s (intro/verse 1) and final 8s tail when looking for chorus climax
     track_dur = len(y) / sr
     candidates: list[ChorusCandidate] = []
 
-    for i, t_start in enumerate(beat_times):
-        if t_start < 40.0 or t_start > track_dur - TARGET_MIN_DUR - 2.0:
+    for t_start in beat_times:
+        if t_start < 18.0 or t_start > track_dur - TARGET_EXACT_DUR - 1.5:
             continue
 
-        # Look for beat index j whose time makes duration in [TARGET_MIN_DUR, TARGET_MAX_DUR]
-        valid_j = np.where(
-            (beat_times >= t_start + TARGET_MIN_DUR)
-            & (beat_times <= t_start + TARGET_MAX_DUR)
-        )[0]
-        if len(valid_j) == 0:
-            continue
-
-        # Snap to the end beat closest to 31.2s (or the beat with lowest boundary energy)
-        best_j = min(valid_j, key=lambda idx: abs((beat_times[idx] - t_start) - 31.2))
-        t_end = float(beat_times[best_j])
-
-        # Apply small pre-roll before start beat so initial consonant/downbeat isn't clipped
         adj_start = max(0.0, float(t_start) - PRE_ROLL_SEC)
-        adj_end = float(t_end) + 0.15
-        dur = adj_end - adj_start
-        if dur < TARGET_MIN_DUR or dur > TARGET_MAX_DUR:
-            adj_end = adj_start + min(TARGET_MAX_DUR, max(TARGET_MIN_DUR, dur))
-            dur = adj_end - adj_start
+        adj_end = adj_start + TARGET_EXACT_DUR
+        if adj_end > track_dur - 0.5:
+            continue
 
-        mask = (times >= adj_start) & (times <= adj_end)
-        seg_rms = rms_smooth[mask]
-        if len(seg_rms) == 0:
+        mask_full = (times >= adj_start) & (times <= adj_end)
+        mask_early = (times >= adj_start) & (times < adj_start + 70.0)
+        mask_climax = (times >= adj_start + 70.0) & (times <= adj_end)
+        seg_rms = rms_smooth[mask_full]
+        early_rms = rms_smooth[mask_early]
+        climax_rms = rms_smooth[mask_climax]
+        if len(seg_rms) == 0 or len(early_rms) == 0 or len(climax_rms) == 0:
             continue
 
         mean_rms = float(np.mean(seg_rms))
-        p25_rms = float(np.percentile(seg_rms, 25))
+        mean_early = float(np.mean(early_rms))
+        mean_climax = float(np.mean(climax_rms))
+        p30_climax = float(np.percentile(climax_rms, 30))
 
-        # Slight dip just before start and around end signifies phrase boundary cleanly
-        idx_s = int(np.searchsorted(times, max(0.0, t_start - 0.35)))
-        idx_e = min(len(rms_short) - 1, int(np.searchsorted(times, t_end + 0.2)))
+        # Strong reward when final 30s (70-100s) carries the soaring chorus climax above earlier 70s
+        climax_lift = max(0.0, mean_climax - mean_early)
+
+        idx_s = min(len(rms_short) - 1, int(np.searchsorted(times, adj_start)))
+        idx_e = min(len(rms_short) - 1, int(np.searchsorted(times, adj_end)))
         boundary_energy = float(rms_short[idx_s] + rms_short[idx_e]) / 2.0
         boundary_dip = max(0.0, mean_rms - boundary_energy)
 
-        # Favor emotional chorus sustained intensity (mean & lower quartile) + clean edges
-        # Mild bonus for chorus sections (post 85s) where arrangement peaks
-        chorus_bonus = 1.08 if t_start >= 85.0 else 0.90
-        score = chorus_bonus * (0.65 * mean_rms + 0.35 * p25_rms + 0.15 * boundary_dip)
+        score = 0.50 * mean_climax + 0.25 * p30_climax + 0.45 * climax_lift + 0.15 * boundary_dip
 
         candidates.append(
             ChorusCandidate(
                 start=adj_start,
                 end=adj_end,
-                duration=dur,
+                duration=TARGET_EXACT_DUR,
                 score=score,
-                mean_rms=mean_rms,
+                mean_rms=mean_climax,
                 boundary_dip=boundary_dip,
             )
         )
 
     candidates.sort(key=lambda c: c.score, reverse=True)
     if not candidates:
-        raise RuntimeError("No 30-32s beat-aligned chorus candidate found.")
+        raise RuntimeError("No 100s climax-aligned chorus candidate found.")
 
-    # Deduplicate overlapping top candidates (>12s apart) for console inspection
     distinct: list[ChorusCandidate] = []
     for cand in candidates:
-        if all(abs(cand.start - d.start) > 12.0 for d in distinct):
+        if all(abs(cand.start - d.start) > 10.0 for d in distinct):
             distinct.append(cand)
         if len(distinct) >= 5:
             break
@@ -180,10 +166,10 @@ def find_chorus_window(
 
 
 def export_previews(trim_start: float, trim_end: float) -> tuple[float, float]:
-    """Export loudness-matched original and warm bass-boosted 30-32s MP3 clips."""
+    """Export loudness-matched original and warm bass-boosted 100s MP3 clips (1.5s fade-in, 3s fade-out)."""
     duration = trim_end - trim_start
-    fade_in = 0.45
-    fade_out = 2.0
+    fade_in = 1.5
+    fade_out = 3.0
     fade_out_start = max(fade_in + 1.0, duration - fade_out)
 
     # Normalize base slice to -15.5 LUFS with -2.5dB true-peak headroom so A/B keeps equal vocal loudness
@@ -330,7 +316,7 @@ def extract_beats_and_plot(
         label=f"Selected Chorus ({fmt_mmss_short(trim_start)} -> {fmt_mmss_short(trim_end)})",
     )
     ax0.set_title(
-        "Full Track Energy & Selected 30-32s Chorus Window",
+        "Full Track Energy & Selected 100s Window (Chorus in Final 30s)",
         color="#f6eef7",
         fontsize=11,
         pad=8,

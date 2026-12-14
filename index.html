@@ -5,24 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1a0d10" />
     <title>我們的記憶 · 100天紀念 | 光達 ❤ 美蘭</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23751b2c'/%3E%3Cpath d='M32 48 C18 38 14 29 14 23 A9 9 0 0 1 32 19 A9 9 0 0 1 50 23 C50 29 46 38 32 48 Z' fill='%23ffe2b8'/%3E%3C/svg%3E"
+    />
     <meta
       name="description"
       content="Kỷ niệm 100 ngày yêu nhau của Quang Đạt ❤ Mỹ Lan (2026.09.09 — 2026.12.18) — MV kỷ niệm lãng mạn & Khung ảnh kỹ thuật số."
     />
 
+    <link rel="preload" as="image" href="assets/thumb/p14.webp" type="image/webp" fetchpriority="high" />
     <link rel="preload" as="image" href="assets/thumb/p16.webp" type="image/webp" fetchpriority="high" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Noto+Serif+TC:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600&family=Cormorant+Garamond:ital,wght@0,600;1,600&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600&text=%E6%88%91%E5%80%91%E7%9A%84%E8%A8%98%E6%86%B6%E5%85%89%E9%81%94%E7%BE%8E%E8%98%AD%E6%89%93%E9%96%8B%E5%A4%A9%E4%BB%8A%E6%98%AF%E5%9C%A8%E4%B8%80%E8%B5%B7%E7%AC%AC%E8%B7%9D%E9%9B%A2%E9%82%84%E6%9C%89%E5%AF%86%E7%A2%BC%E8%B7%B3%E9%81%8E%E9%82%A3&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media='all'"
     />
     <noscript>
       <link
-        href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Noto+Serif+TC:wght@500;600;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600&family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Noto+Serif+TC:wght@600&display=swap"
         rel="stylesheet"
       />
     </noscript>
@@ -34,17 +46,15 @@
       id="movie-video-src"
       class="gl-video-source"
       src="assets/v01.mp4"
-      poster="assets/v01_poster.webp"
-      autoplay
       muted
       playsinline
       webkit-playsinline="true"
       loop
-      preload="metadata"
+      preload="none"
       aria-hidden="true"
     ></video>
 
-    <audio id="bgm-audio" playsinline preload="metadata">
+    <audio id="bgm-audio" playsinline preload="none">
       <source src="audio/bgm.m4a" type="audio/mp4" />
       <source src="audio/bgm.mp3" type="audio/mpeg" />
     </audio>
@@ -61,7 +71,7 @@
 
         <div class="envelope-stage">
           <div class="envelope-back-polaroids" aria-hidden="true">
-            <img class="env-peek env-peek-left" src="assets/thumb/p14.webp" alt="" width="400" height="300" decoding="async" />
+            <img class="env-peek env-peek-left" src="assets/thumb/p14.webp" alt="" width="400" height="300" fetchpriority="high" decoding="sync" />
             <img class="env-peek env-peek-right" src="assets/thumb/p16.webp" alt="Quang Đạt và Mỹ Lan" width="400" height="300" fetchpriority="high" decoding="sync" />
           </div>
 
@@ -74,13 +84,75 @@
               <span class="wax-seal-unit">天</span>
             </div>
 
-            <div class="envelope-letter-face">
+            <div class="envelope-letter-face" id="envelope-cover-face">
               <h1 class="envelope-title-zh">我們的記憶</h1>
               <p class="envelope-couple">光達 ❤ 美蘭</p>
+
+              <div class="live-day-badge" id="envelope-live-day" aria-live="polite">
+                <span>今天是我們在一起的第 100 天 · Hôm nay là ngày thứ 100</span>
+              </div>
 
               <button type="button" id="btn-open-envelope" class="btn-open-envelope">
                 <span>打開 · Mở quà</span>
               </button>
+
+              <!-- 4-Digit Romantic Padlock (revealed on "打開 · Mở quà") -->
+              <div id="passcode-panel" class="passcode-panel" hidden>
+                <div class="padlock-icon-wrap" id="padlock-icon-wrap" aria-hidden="true">
+                  <svg class="padlock-svg" width="32" height="36" viewBox="0 0 32 36">
+                    <path
+                      class="padlock-shackle"
+                      d="M9 15 V10 A7 7 0 0 1 23 10 V15"
+                      fill="none"
+                      stroke="#751b2c"
+                      stroke-width="2.8"
+                      stroke-linecap="round"
+                    />
+                    <rect x="5" y="15" width="22" height="17" rx="4" fill="#751b2c" />
+                    <circle cx="16" cy="22.5" r="2.2" fill="#ffe2b8" />
+                    <path d="M16 24.2 V27.5" stroke="#ffe2b8" stroke-width="2" stroke-linecap="round" />
+                  </svg>
+                </div>
+
+                <p class="passcode-question">我們的密碼是？ · Mật mã của chúng mình?</p>
+
+                <div class="passcode-input-wrap" id="passcode-input-wrap">
+                  <div class="passcode-boxes" id="passcode-boxes" aria-hidden="true">
+                    <span class="pin-box" data-idx="0"></span>
+                    <span class="pin-box" data-idx="1"></span>
+                    <span class="pin-box" data-idx="2"></span>
+                    <span class="pin-box" data-idx="3"></span>
+                  </div>
+                  <input
+                    id="passcode-input"
+                    class="passcode-hidden-input"
+                    type="tel"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    maxlength="4"
+                    autocomplete="one-time-code"
+                    aria-label="Nhập mật mã 4 số"
+                  />
+                </div>
+
+                <div class="passcode-keypad" id="passcode-keypad" aria-label="Bàn phím số">
+                  <button type="button" class="pin-key" data-digit="1">1</button>
+                  <button type="button" class="pin-key" data-digit="2">2</button>
+                  <button type="button" class="pin-key" data-digit="3">3</button>
+                  <button type="button" class="pin-key" data-digit="4">4</button>
+                  <button type="button" class="pin-key" data-digit="5">5</button>
+                  <button type="button" class="pin-key" data-digit="6">6</button>
+                  <button type="button" class="pin-key" data-digit="7">7</button>
+                  <button type="button" class="pin-key" data-digit="8">8</button>
+                  <button type="button" class="pin-key" data-digit="9">9</button>
+                  <button type="button" class="pin-key pin-key-fn" data-fn="clear" aria-label="Xóa hết">C</button>
+                  <button type="button" class="pin-key" data-digit="0">0</button>
+                  <button type="button" class="pin-key pin-key-fn" data-fn="back" aria-label="Xóa một số">⌫</button>
+                </div>
+
+                <p class="passcode-hint" id="passcode-hint">我們在一起的那一天 (MMDD)</p>
+                <button type="button" id="btn-skip-passcode" class="btn-skip-passcode">跳過 · Bỏ qua</button>
+              </div>
             </div>
           </div>
         </div>
@@ -94,34 +166,34 @@
           <p id="chapter-overlay-vi" class="chapter-overlay-vi"></p>
         </div>
 
-        <!-- Scene 1 Handwritten Stroke "2026.09.09" Strictly BELOW intro photo -->
+        <!-- Scene 1 Handwritten Stroke "2026.09.09 · 我們在一起的第一天" -->
         <div id="firefly-date-wrap" class="firefly-date-svg" hidden>
-          <svg width="280" height="60" viewBox="0 0 360 76" aria-hidden="true" style="width:100%;height:100%;display:block;">
+          <svg width="320" height="64" viewBox="0 0 460 80" aria-hidden="true" style="width:100%;height:100%;display:block;">
             <text
               id="firefly-date-text"
-              x="180"
+              x="230"
               y="40"
               text-anchor="middle"
               dominant-baseline="central"
               fill="#ffe2b8"
               fill-opacity="0"
               stroke="#ffe2b8"
-              stroke-width="1.4"
-              stroke-dasharray="480"
-              stroke-dashoffset="480"
-              font-family="'Cormorant Garamond', Georgia, serif"
+              stroke-width="1.2"
+              stroke-dasharray="920"
+              stroke-dashoffset="920"
+              font-family="'Cormorant Garamond', 'Noto Serif TC', Georgia, serif"
               font-style="italic"
               font-weight="600"
-              font-size="40"
-              letter-spacing="4"
-            >2026.09.09</text>
+              font-size="27"
+              letter-spacing="2"
+            >2026.09.09 · 我們在一起的第一天</text>
           </svg>
         </div>
 
-        <!-- Scene 6 Clear Large Bilingual Bottom Caption Overlay (Zero tiny faded text!) -->
-        <div id="scene6-caption-overlay" class="scene6-caption-overlay" hidden>
-          <p id="scene6-cap-zh" class="scene6-cap-zh"></p>
-          <p id="scene6-cap-vi" class="scene6-cap-vi"></p>
+        <!-- Per-Photo Bilingual Bottom Subtitle Across Scenes 1..6 -->
+        <div id="photo-caption-overlay" class="photo-caption-overlay" hidden>
+          <p id="photo-cap-zh" class="photo-cap-zh"></p>
+          <p id="photo-cap-vi" class="photo-cap-vi"></p>
         </div>
 
         <!-- Scene 7 Handwritten Gold-Ink Brush Calligraphy "100" + Ascending Lantern Counter -->
@@ -174,7 +246,7 @@
           <p class="climax-happy-vi">Kỷ niệm 100 ngày yêu nhau · 2026.09.09 — 2026.12.18</p>
         </div>
 
-        <!-- Scene 8 Finale Handwriting & Voice Subtitles Below Hero p16 -->
+        <!-- Scene 8 Finale Handwriting Below Hero p16 -->
         <div id="finale-overlay" class="finale-overlay" hidden>
           <svg class="finale-write-svg" width="230" height="52" viewBox="0 0 300 68" aria-label="我愛你">
             <text
@@ -196,11 +268,14 @@
             >我愛你</text>
           </svg>
           <p class="finale-sub-vi" id="finale-sub-vi">Anh yêu em · Mãi bên nhau như ngày đầu</p>
-          <p class="finale-voice-sub" id="finale-voice-sub" hidden></p>
           <div id="finale-beating-heart" class="finale-beating-heart" aria-hidden="true">❤</div>
+          <button type="button" id="btn-finale-next" class="btn-stage-cta">繼續 · Mở quà tiếp →</button>
         </div>
 
-        <!-- Digital Photo Frame Bottom Hint -->
+        <!-- Live Taipei Day Badge in Digital Photo Frame Mode -->
+        <div id="frame-live-day" class="frame-live-day" hidden></div>
+
+        <!-- Digital Photo Frame Bottom Status -->
         <div id="frame-status-bar" class="frame-status-bar" hidden>
           <span id="frame-status-caption">Kéo nhẹ để xoay · Chạm để xem thiệp</span>
           <span class="frame-status-sep">·</span>
@@ -225,6 +300,59 @@
             <div class="film-sprockets film-sprockets-bottom" aria-hidden="true"></div>
           </div>
         </aside>
+      </section>
+
+      <!-- 4. HANDWRITTEN BILINGUAL LETTER (After Climax 100, Before 我愛你) -->
+      <section id="screen-letter" class="screen-layer story-modal-screen" hidden>
+        <div class="parchment-letter-card" id="parchment-letter-card">
+          <div class="envelope-washi letter-washi" aria-hidden="true"></div>
+          <p class="letter-eyebrow" id="letter-eyebrow">致一百天的我們 · Gửi Mỹ Lan</p>
+          <div class="letter-scroll-area" id="letter-scroll-area">
+            <p class="letter-text-zh" id="letter-zh-stream"></p>
+            <div class="letter-divider" aria-hidden="true">❤</div>
+            <p class="letter-text-vi" id="letter-vi-stream"></p>
+          </div>
+          <button type="button" id="btn-letter-continue" class="btn-letter-continue">
+            繼續 · Tiếp tục →
+          </button>
+        </div>
+      </section>
+
+      <!-- 5a. LOVE COUPONS CAROUSEL ("100天愛的兌換券 · Phiếu đổi quà tình yêu") -->
+      <section id="screen-coupons" class="screen-layer story-modal-screen" hidden>
+        <div class="interactive-stage-shell">
+          <header class="interactive-head">
+            <h2 class="interactive-title-zh" id="coupons-title-zh">100天愛的兌換券</h2>
+            <p class="interactive-title-vi" id="coupons-title-vi">Phiếu đổi quà tình yêu</p>
+            <p class="interactive-hint" id="coupons-hint-vi">Vuốt ngang để xem · Chạm vào vé để xé dùng</p>
+          </header>
+
+          <div class="coupons-carousel-wrap">
+            <div class="coupons-track" id="coupons-track" role="region" aria-label="Phiếu đổi quà tình yêu"></div>
+          </div>
+
+          <div class="coupons-dots" id="coupons-dots" aria-hidden="true"></div>
+
+          <button type="button" id="btn-coupons-next" class="btn-stage-cta btn-stage-cta-lg">
+            繼續 · Tiếp tục →
+          </button>
+        </div>
+      </section>
+
+      <!-- 5b. NEXT 100 DAYS BUCKET LIST ("下一個100天想和你一起做的事") -->
+      <section id="screen-next100" class="screen-layer story-modal-screen" hidden>
+        <div class="parchment-notebook-card">
+          <header class="interactive-head dark-ink">
+            <h2 class="interactive-title-zh" id="next100-title-zh">下一個100天想和你一起做的事</h2>
+            <p class="interactive-title-vi" id="next100-title-vi">100 ngày tới muốn cùng em làm</p>
+          </header>
+
+          <ul class="next100-list" id="next100-list"></ul>
+
+          <button type="button" id="btn-next100-frame" class="btn-letter-continue">
+            進入記憶相框 · Vào khung ảnh →
+          </button>
+        </div>
       </section>
 
       <section id="css-fallback-stage" class="screen-layer css-fallback-stage" hidden></section>

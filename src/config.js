@@ -1,5 +1,5 @@
 import mediaManifest from "./media-manifest.json";
-import beatsData from "./beats.json";
+import { LETTER_CONTENT } from "./content/letter.js";
 import {
   ANNIVERSARY_DATE,
   DATE_RANGE_DOT,
@@ -7,6 +7,7 @@ import {
   TOTAL_MILESTONE_DAYS,
   addDaysIso,
   formatDotDate,
+  formatLiveTogetherStatus,
   formatShortMonthDay,
   getTaipeiDayNumber,
 } from "./dates.js";
@@ -18,15 +19,10 @@ export {
   TOTAL_MILESTONE_DAYS,
   addDaysIso,
   formatDotDate,
+  formatLiveTogetherStatus,
   formatShortMonthDay,
   getTaipeiDayNumber,
 };
-
-// Feature flags for optional creator assets (set true after adding files per README.md)
-export const HANDWRITING_ENABLED = false;
-export const VOICE_ENABLED = false;
-export const VOICE_SUBTITLE_ZH = "";
-export const VOICE_SUBTITLE_VI = "";
 
 export const DEPLOY_URL = "https://ledat-2000.github.io/memory-100-days/";
 
@@ -43,15 +39,13 @@ export const SITE_META = {
   songTitle: "Có Một Nơi Như Thế",
   songSubtitle: "Phan Mạnh Quỳnh · Bass Boost",
   letter: {
-    headingZh: "致一百天的我們",
-    headingVi: "Gửi Mỹ Lan — 100 Ngày Yêu Thương",
+    headingZh: LETTER_CONTENT.headingZh,
+    headingVi: LETTER_CONTENT.headingVi,
+    zh: LETTER_CONTENT.zh,
+    vi: LETTER_CONTENT.vi,
     climaxZh: "我愛你",
-    climaxVi: "Chỉ cần cùng em thì cho dẫu bước tới đâu — đều như nơi ta bắt đầu yêu.",
-    paragraphs: [
-      `Từ ngày ${formatDotDate(START_DATE)} ta chính thức nắm tay nhau, mỗi ngày bình thường bỗng hóa thành một mảnh ký ức lấp lánh.`,
-      "100 ngày qua có nắng gió biển xanh, có hoàng hôn nhuộm hồng chân trời, có những tối đắp mặt nạ cười tít mắt, và cả những bữa cơm giản dị ấm lòng.",
-      "Cảm ơn em đã ở bên anh suốt 100 ngày qua. Chỉ cần cùng em thì cho dẫu bước tới đâu — đều như nơi ta bắt đầu yêu.",
-    ],
+    climaxVi: "Anh yêu em · Mãi bên nhau như ngày đầu",
+    paragraphs: [LETTER_CONTENT.vi],
     signature: `${DATE_RANGE_DOT} · 光達 ❤ 美蘭`,
   },
 };
@@ -92,66 +86,72 @@ export const CHAPTER_NARRATIVES = {
   },
   ch1: {
     tag: "CHƯƠNG 01 · THÁNG CHÍN",
-    frameRange: [8, 21],
+    frameRange: [8, 32],
     subVi: "Biển xanh nắng gắt, bóng trái tim trên cát ướt và những tiếng cười vô tư nhất.",
   },
   ch2: {
     tag: "CHƯƠNG 02 · THÁNG MƯỜI",
-    frameRange: [22, 52],
+    frameRange: [32, 52],
     subVi: "Từ kè đá sóng vỗ đến ánh hoàng hôn đỏ rực nhuộm mềm cả buổi chiều bên nhau.",
   },
   ch3: {
     tag: "CHƯƠNG 03 · THÁNG MƯỜI MỘT",
-    frameRange: [53, 70],
+    frameRange: [52, 66],
     subVi: "Những buổi tối nhí nhảnh, mặt nạ dưa leo, khung ảnh trắng và ánh mắt quen thuộc.",
   },
   ch4_video: {
     tag: "CHƯƠNG 04 · NGÀY THƯỜNG ẤM ÁP",
-    frameRange: [71, 72],
+    frameRange: [66, 77],
     subVi: "Mặc áo đôi xám ngồi sát nhau xem chung màn hình — bình yên chẳng cần đi đâu xa.",
   },
   ch5_best: {
     tag: "CHƯƠNG 05 · KHOẢNH KHẮC ĐẸP NHẤT",
-    frameRange: [73, 90],
+    frameRange: [77, 94],
     subVi: "Gương cầu góc phố hay bến cảng lộng gió, nơi nào có em đều hóa thành khung hình đẹp nhất.",
   },
   climax: {
     tag: "CHƯƠNG 06 · CAO TRÀO 100 NGÀY",
-    frameRange: [91, 100],
+    frameRange: [94, 100],
     subVi: `Trọn vẹn hành trình 100 ngày (${DATE_RANGE_DOT}).`,
   },
 };
 
 const photosById = new Map();
-export const ALL_PHOTOS = mediaManifest.photos.map((item, order) => {
-  const copy = PHOTO_COPY[item.id] || { titleVi: item.id, titleZh: item.id };
-  const cleanFaces = (item.faces || "").replace(/\s*\(file gốc[^)]*\)/gi, "").trim();
+export const ALL_PHOTOS = mediaManifest.photos
+  .map((item, order) => {
+    const copy = PHOTO_COPY[item.id] || { titleVi: item.id, titleZh: item.id };
+    const cleanFaces = (item.faces || "").trim();
 
-  // Compute exact ISO/display date & film frame offset cleanly when frameOffset or date exists
-  let resolvedDate = item.date || "";
-  let resolvedDisplayDate = item.displayDate || "";
-  if (typeof item.frameOffset === "number") {
-    resolvedDate = addDaysIso(START_DATE, item.frameOffset);
-    resolvedDisplayDate = formatDotDate(resolvedDate);
-  } else if (resolvedDate) {
-    resolvedDisplayDate = formatDotDate(resolvedDate);
-  } else {
-    resolvedDisplayDate = "我們的故事";
-  }
+    let resolvedDate = item.date || "";
+    let resolvedDisplayDate = item.displayDate || "";
+    if (typeof item.frameOffset === "number") {
+      resolvedDate = addDaysIso(START_DATE, item.frameOffset);
+      resolvedDisplayDate = formatDotDate(resolvedDate);
+    } else if (resolvedDate) {
+      resolvedDisplayDate = formatDotDate(resolvedDate);
+    } else {
+      resolvedDisplayDate = "我們的故事";
+    }
 
-  const merged = {
-    ...item,
-    date: resolvedDate,
-    displayDate: resolvedDisplayDate,
-    frameDay: resolvedDate ? getTaipeiDayNumber(resolvedDate) : null,
-    faces: cleanFaces,
-    order,
-    titleVi: copy.titleVi,
-    titleZh: copy.titleZh,
-  };
-  photosById.set(item.id, merged);
-  return merged;
-});
+    const merged = {
+      ...item,
+      date: resolvedDate,
+      displayDate: resolvedDisplayDate,
+      frameDay: resolvedDate ? getTaipeiDayNumber(resolvedDate) : null,
+      faces: cleanFaces,
+      order,
+      titleVi: copy.titleVi,
+      titleZh: copy.titleZh,
+    };
+    photosById.set(item.id, merged);
+    return merged;
+  })
+  .sort((a, b) => {
+    const da = a.date || "9999-12-31";
+    const db = b.date || "9999-12-31";
+    if (da !== db) return da.localeCompare(db);
+    return a.id.localeCompare(b.id);
+  });
 
 export function getPhoto(id) {
   return photosById.get(id);
@@ -172,11 +172,4 @@ export const VIDEO_CLIP = {
   frameDay: mediaManifest.video?.date ? getTaipeiDayNumber(mediaManifest.video.date) : 71,
   titleVi: "Áo đôi xám bên nhau (Video kỷ niệm)",
   titleZh: "一起吃飯的日常 · 2026.11.19",
-};
-
-export const AUDIO_META = {
-  ...mediaManifest.audio,
-  duration: beatsData.duration,
-  bpm: beatsData.bpm,
-  beats: beatsData.beats,
 };
