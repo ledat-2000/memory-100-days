@@ -270,22 +270,96 @@ export function createAudioEngine(audioEl) {
     return play();
   }
 
-  function setDuckGain(targetGain, fadeMs = 650) {
+  function setDuckGain(targetGain, fadeMs = 240) {
     const clamped = Math.max(0, Math.min(1, targetGain));
     bgmTargetGain = clamped;
     if (masterGain && audioCtx) {
-      masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
-      masterGain.gain.linearRampToValueAtTime(
-        muted ? 0 : clamped,
-        audioCtx.currentTime + fadeMs / 1000
-      );
+      try {
+        masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+        masterGain.gain.setValueAtTime(masterGain.gain.value, audioCtx.currentTime);
+        masterGain.gain.linearRampToValueAtTime(
+          muted ? 0 : clamped,
+          audioCtx.currentTime + fadeMs / 1000
+        );
+      } catch {
+        masterGain.gain.value = muted ? 0 : clamped;
+      }
       return;
     }
-    if (!supportsVolumeFade) {
-      if (clamped === 0) pause();
-      return;
+    if (supportsVolumeFade && activeDeck()) {
+      activeDeck().volume = muted ? 0 : clamped;
     }
-    applyDeckGain(activeIdx, 1);
+  }
+
+  /** Tiny synthesized Web Audio micro-SFX (zero network bytes) */
+  function playSfx(kind = "shutter") {
+    if (muted) return;
+    try {
+      ensureAudioGraph();
+      if (!audioCtx) return;
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      const now = audioCtx.currentTime;
+      if (kind === "shutter") {
+        // Photobooth shutter "tách" (two crisp short transients)
+        [0, 0.045].forEach((offset, i) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(i === 0 ? 1850 : 1120, now + offset);
+          osc.frequency.exponentialRampToValueAtTime(140, now + offset + 0.032);
+          g.gain.setValueAtTime(0.14, now + offset);
+          g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.034);
+          osc.connect(g);
+          g.connect(audioCtx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.038);
+        });
+      } else if (kind === "tear") {
+        // Soft paper-tear burst + warm high sparkle note
+        const len = Math.floor(audioCtx.sampleRate * 0.14);
+        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+        }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buf;
+        const bp = audioCtx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(2400, now);
+        const ng = audioCtx.createGain();
+        ng.gain.setValueAtTime(0.18, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        noise.connect(bp);
+        bp.connect(ng);
+        ng.connect(audioCtx.destination);
+        noise.start(now);
+
+        const chime = audioCtx.createOscillator();
+        const cg = audioCtx.createGain();
+        chime.type = "sine";
+        chime.frequency.setValueAtTime(880, now + 0.05);
+        chime.frequency.exponentialRampToValueAtTime(1320, now + 0.22);
+        cg.gain.setValueAtTime(0.08, now + 0.05);
+        cg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        chime.connect(cg);
+        cg.connect(audioCtx.destination);
+        chime.start(now + 0.05);
+        chime.stop(now + 0.25);
+      } else if (kind === "spark") {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(659.25, now);
+        osc.frequency.exponentialRampToValueAtTime(987.77, now + 0.18);
+        g.gain.setValueAtTime(0.1, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      }
+    } catch {}
   }
 
   function ensureResume() {
@@ -396,6 +470,8 @@ export function createAudioEngine(audioEl) {
     ensureBeatsLoaded,
     getCurrentTime,
     setDuckGain,
+    playSfx,
+    getTargetGain: () => bgmTargetGain,
     onChange,
     getBeatPulse,
     isPlaying: () => playing && !muted,

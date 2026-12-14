@@ -506,6 +506,7 @@ export function initCinematicWebGL({
   let rafId = 0;
   let movieClockStart = 0;
   let movieElapsedSec = 0;
+  let climaxLoopElapsed = 0;
   let lastTickMs = performance.now();
   let currentSceneId = "";
   let fpsWindowStart = 0;
@@ -997,6 +998,44 @@ export function initCinematicWebGL({
     });
   }
 
+  /** Climax 100 WebGL Loop for Story Screen 11: Dense 3D Heart Collage + 100 Sky Lanterns */
+  function updateClimaxLoop(dt, pulse) {
+    showOnlyGroup(grp7);
+    resetPostFX();
+    climaxLoopElapsed += dt;
+    const gentleBass = Math.min(1, pulse.bass || 0) * 0.1;
+    const climaxDist = safeDistFor(3.2, 3.2, 0.88, 0.62);
+    const timeSec = climaxLoopElapsed;
+    camera.position.set(Math.sin(timeSec * 0.35) * 0.05, Math.cos(timeSec * 0.28) * 0.04, climaxDist);
+    camera.rotation.set(0, 0, 0);
+
+    const assembleT = clamp01(0.28 + 0.72 * sineInOut(timeSec / 1.4));
+    heartCollage.group.visible = true;
+    heartCollage.group.scale.setScalar(1 + gentleBass * 0.6);
+    heartCollage.tiles.forEach((tile) => {
+      tile.position.lerpVectors(tile.userData.scatter, tile.userData.target, assembleT);
+      tile.material.opacity = clamp01(assembleT * 1.15);
+    });
+    heartCollage.heroFront.material.opacity = clamp01(assembleT * 1.15);
+    heartCollage.rimHaloMat.opacity = clamp01(assembleT) * (0.8 + gentleBass * 2.2);
+
+    skyLanterns.group.visible = timeSec > 1.2;
+    if (skyLanterns.group.visible) {
+      skyLanterns.lanterns.forEach((sp, i) => {
+        const u = sp.userData;
+        const cycle = (Math.max(0, timeSec - 1.2) * 0.18 + u.delay) % 1;
+        sp.position.set(
+          u.startPos.x * 1.1 + u.driftX * cycle + Math.sin(timeSec * 0.85 + i) * 0.14,
+          -1.45 + cycle * 4.1,
+          u.startPos.z - 0.65
+        );
+        sp.material.opacity = Math.sin(cycle * Math.PI) * 0.78;
+        const sc = u.baseScale * (0.85 - cycle * 0.18);
+        sp.scale.set(sc, sc * 1.32, 1);
+      });
+    }
+  }
+
   /** Scene 8: "我愛你" Finale Screen (Shown AFTER Handwritten Letter, BEFORE Coupons) */
   function updateFinaleOnly(dt, pulse) {
     showOnlyGroup(grp8);
@@ -1197,6 +1236,8 @@ export function initCinematicWebGL({
       }
     } else if (mode === "backdrop") {
       updateBackdropMode(dt, pulse);
+    } else if (mode === "climax_loop") {
+      updateClimaxLoop(dt, pulse);
     } else if (mode === "finale") {
       updateFinaleOnly(dt, pulse);
       if (overrideTime === null && finaleElapsedSec >= 5.6) {
@@ -1246,6 +1287,20 @@ export function initCinematicWebGL({
     mode = "backdrop";
     overrideTime = null;
     palette.setTarget("finale");
+    lastTickMs = performance.now();
+    if (rafId) cancelAnimationFrame(rafId);
+    renderFrame(performance.now());
+    return true;
+  }
+
+  async function startClimaxLoop() {
+    if (!initThree()) return false;
+    await mediaPool.preloadAll();
+    refreshAllCardTextures();
+    mode = "climax_loop";
+    overrideTime = null;
+    climaxLoopElapsed = 0;
+    palette.setTarget("climax");
     lastTickMs = performance.now();
     if (rafId) cancelAnimationFrame(rafId);
     renderFrame(performance.now());
@@ -1316,6 +1371,7 @@ export function initCinematicWebGL({
     preloadAll: () => mediaPool.preloadAll(),
     startMovie,
     startBackdropMode,
+    startClimaxLoop,
     startFinaleOnly,
     startFrameMode,
     pauseFrameMode10s: () => {

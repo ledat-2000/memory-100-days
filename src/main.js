@@ -1,15 +1,9 @@
 import "./style.css";
 import {
   ALL_PHOTOS,
-  CHAPTERS,
-  HERO_PHOTO,
   SITE_META,
-  VIDEO_CLIP,
   formatLiveTogetherStatus,
 } from "./config.js";
-import { LETTER_CONTENT } from "./content/letter.js";
-import { COUPONS_META, LOVE_COUPONS } from "./content/coupons.js";
-import { NEXT_100_ITEMS, NEXT_100_META } from "./content/next100.js";
 import { createAudioEngine } from "./audio.js";
 
 let storyCssPromise = null;
@@ -26,24 +20,6 @@ function ensureFullCjkFont() {
   link.rel = "stylesheet";
   link.href = "https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600&display=swap";
   document.head.appendChild(link);
-}
-
-const STORAGE_COUPONS_KEY = "memory100_redeemed_coupons_v1";
-const STORAGE_NEXT100_KEY = "memory100_next100_checked_v1";
-
-function safeReadStorage(key, fallback) {
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function safeWriteStorage(key, val) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(val));
-  } catch {}
 }
 
 function isLiteQueryEnabled() {
@@ -78,87 +54,34 @@ function bootstrap() {
   const passcodeHint = document.getElementById("passcode-hint");
   const btnSkipPasscode = document.getElementById("btn-skip-passcode");
 
+  const storyRoot = document.getElementById("story-root");
   const cinemaUiLayer = document.getElementById("cinema-ui-layer");
   const cssFallbackStage = document.getElementById("css-fallback-stage");
-
-  const fireflySvg = document.getElementById("firefly-date-wrap");
-  const fireflyText = document.getElementById("firefly-date-text");
-  const chapterOverlay = document.getElementById("chapter-title-overlay");
-  const chapterZhEl = document.getElementById("chapter-overlay-zh");
-  const chapterViEl = document.getElementById("chapter-overlay-vi");
-
-  const photoCaptionOverlay = document.getElementById("photo-caption-overlay");
-  const photoCapZh = document.getElementById("photo-cap-zh");
-  const photoCapVi = document.getElementById("photo-cap-vi");
-
-  const climaxOverlay = document.getElementById("climax-bottom-overlay");
-  const climaxInkSvg = document.getElementById("climax-ink-100-svg");
-  const climaxInkPaths = Array.from(document.querySelectorAll(".ink-100-stroke"));
-  const climaxCountEl = document.getElementById("climax-fast-count");
-
-  const finaleOverlay = document.getElementById("finale-overlay");
-  const finaleWriteText = document.getElementById("finale-write-text");
-  const finaleHeart = document.getElementById("finale-beating-heart");
-  const btnFinaleNext = document.getElementById("btn-finale-next");
 
   const frameLiveDay = document.getElementById("frame-live-day");
   const frameStatusBar = document.getElementById("frame-status-bar");
   const frameStatusCaption = document.getElementById("frame-status-caption");
   const frameCycleTimer = document.getElementById("frame-cycle-timer");
 
-  // Story interactive screens (4 & 5a/5b)
-  const screenLetter = document.getElementById("screen-letter");
-  const letterEyebrow = document.getElementById("letter-eyebrow");
-  const letterZhStream = document.getElementById("letter-zh-stream");
-  const letterViStream = document.getElementById("letter-vi-stream");
-  const btnLetterContinue = document.getElementById("btn-letter-continue");
-
-  const screenCoupons = document.getElementById("screen-coupons");
-  const couponsTitleZh = document.getElementById("coupons-title-zh");
-  const couponsTitleVi = document.getElementById("coupons-title-vi");
-  const couponsHintVi = document.getElementById("coupons-hint-vi");
-  const couponsTrack = document.getElementById("coupons-track");
-  const couponsDots = document.getElementById("coupons-dots");
-  const btnCouponsNext = document.getElementById("btn-coupons-next");
-
-  const screenNext100 = document.getElementById("screen-next100");
-  const next100TitleZh = document.getElementById("next100-title-zh");
-  const next100TitleVi = document.getElementById("next100-title-vi");
-  const next100List = document.getElementById("next100-list");
-  const btnNext100Frame = document.getElementById("btn-next100-frame");
-
-  let rawFilmstrip = null;
-  let filmstripPromise = null;
-  async function ensureFilmstrip() {
-    if (rawFilmstrip) return rawFilmstrip;
-    if (!filmstripPromise) {
-      filmstripPromise = import("./filmstrip.js").then(({ initFilmstrip }) => {
-        rawFilmstrip = initFilmstrip(document.getElementById("filmstrip-dock"));
-        return rawFilmstrip;
-      });
-    }
-    return filmstripPromise;
-  }
-
   const cornerControls = document.getElementById("corner-controls");
   const btnReplay = document.getElementById("btn-replay-movie");
   const btnAudioToggle = document.getElementById("btn-audio-toggle");
   const audioIconEl = document.getElementById("corner-audio-icon");
 
-  let stripExpandedUntil = 0;
-  let lastShownChapter = "";
-  let chapterTimer = 0;
   let hideControlsTimer = 0;
   let wakeSentinel = null;
   let engine = null;
   let enginePromise = null;
-  let inFallbackMode = false;
+  let storyController = null;
+  let storyInitPromise = null;
   let activeStageView = "envelope";
-  let fallbackTimer = 0;
-  let letterTimer = 0;
-  let letterAutoAdvanceTimer = 0;
+  const liteMode = isLiteQueryEnabled();
 
-  // Populate live Asia/Taipei day counter on Envelope and Frame screen
+  if (webglCanvas && liteMode) {
+    webglCanvas.style.display = "none";
+  }
+
+  // Live Asia/Taipei day counter on Envelope & Frame Mode
   function refreshLiveDayBadges() {
     const live = formatLiveTogetherStatus();
     const html = `<span>${live.main}</span>${live.countdown ? `<span class="live-day-remain">${live.countdown}</span>` : ""}`;
@@ -166,14 +89,6 @@ function bootstrap() {
     if (frameLiveDay) frameLiveDay.innerHTML = html;
   }
   refreshLiveDayBadges();
-
-  function hideAllInteractiveModals() {
-    clearInterval(letterTimer);
-    clearTimeout(letterAutoAdvanceTimer);
-    if (screenLetter) screenLetter.hidden = true;
-    if (screenCoupons) screenCoupons.hidden = true;
-    if (screenNext100) screenNext100.hidden = true;
-  }
 
   async function requestWakeLock() {
     try {
@@ -186,8 +101,8 @@ function bootstrap() {
     } catch {}
   }
 
-  function revealControlsTemporarily() {
-    if (!screenEnvelope.hidden || !cornerControls) return;
+  function revealFrameControlsTemporarily() {
+    if (activeStageView !== "frame" || !cornerControls) return;
     cornerControls.hidden = false;
     cornerControls.classList.add("is-visible");
     clearTimeout(hideControlsTimer);
@@ -199,376 +114,44 @@ function bootstrap() {
     }, 3000);
   }
 
-  function showChapterTitleOnce(sceneId, meta) {
-    if (sceneId === "scene1_stroke") {
-      if (!fireflySvg || !fireflyText) return;
-      const fade = meta.fadeOut || 0;
-      fireflySvg.hidden = fade >= 0.98;
-      const p = Math.max(0, Math.min(1, meta.strokeProgress || 0));
-      fireflyText.style.strokeDashoffset = String(Math.round(920 * (1 - p)));
-      fireflyText.style.fillOpacity = String(Math.max(0, (p - 0.3) / 0.7));
-      fireflySvg.style.opacity = String(Math.max(0, 1 - fade));
-      return;
-    }
-
-    if (fireflySvg && sceneId !== "scene1_sep9") fireflySvg.hidden = true;
-
-    if (sceneId !== "opening") {
-      stripExpandedUntil = performance.now() + 1800;
-    } else {
-      stripExpandedUntil = 0;
-    }
-
-    if (!meta?.zh || sceneId === "opening" || sceneId === "scene7_climax") {
-      clearTimeout(chapterTimer);
-      if (chapterOverlay) {
-        chapterOverlay.hidden = true;
-        chapterOverlay.classList.remove("is-dissolving");
-      }
-      return;
-    }
-
-    if (sceneId === lastShownChapter) return;
-    lastShownChapter = sceneId;
-
-    clearTimeout(chapterTimer);
-    if (chapterZhEl) chapterZhEl.textContent = meta.zh;
-    if (chapterViEl) chapterViEl.textContent = meta.vi;
-    if (chapterOverlay) {
-      chapterOverlay.hidden = false;
-      chapterOverlay.classList.remove("is-dissolving");
-      chapterTimer = window.setTimeout(() => {
-        chapterOverlay.classList.add("is-dissolving");
-        window.setTimeout(() => {
-          chapterOverlay.hidden = true;
-        }, 650);
-      }, 2600);
-    }
-  }
-
-  function updatePhotoCaption(payload) {
-    if (!photoCaptionOverlay) return;
-    if (!payload?.photo || (payload.opacity ?? 1) <= 0.02) {
-      photoCaptionOverlay.hidden = true;
-      return;
-    }
-    const { photo, opacity = 1, beatEnergy = 0.2 } = payload;
-    photoCaptionOverlay.hidden = false;
-    photoCaptionOverlay.style.opacity = String(Math.max(0, Math.min(1, opacity)).toFixed(3));
-    const scaleBoost = 1 + Math.max(0, beatEnergy - 0.2) * 0.025;
-    photoCaptionOverlay.style.transform = `translateX(-50%) scale(${scaleBoost.toFixed(3)})`;
-    if (photoCapZh) photoCapZh.textContent = photo.titleZh || "";
-    if (photoCapVi) {
-      const dateStr = photo.displayDate ? `${photo.displayDate} · ` : "";
-      photoCapVi.textContent = `${dateStr}${photo.titleVi || ""}`;
-    }
-  }
-
-  /* ===== 4. HANDWRITTEN BILINGUAL LETTER (After Climax 100, Before 我愛你) ===== */
-  async function openLetterStage() {
-    await ensureStoryCss();
-    activeStageView = "letter";
-    hideAllInteractiveModals();
-    if (photoCaptionOverlay) photoCaptionOverlay.hidden = true;
-    if (climaxOverlay) climaxOverlay.hidden = true;
-    if (chapterOverlay) chapterOverlay.hidden = true;
-    if (fireflySvg) fireflySvg.hidden = true;
-    rawFilmstrip?.setVisible(false);
-
-    if (!inFallbackMode) {
-      engine?.startBackdropMode?.();
-    }
-
-    if (letterEyebrow) letterEyebrow.textContent = `${LETTER_CONTENT.headingZh} · ${LETTER_CONTENT.headingVi}`;
-    if (letterZhStream) letterZhStream.textContent = "";
-    if (letterViStream) letterViStream.textContent = "";
-    if (screenLetter) screenLetter.hidden = false;
-
-    const zhChars = Array.from(LETTER_CONTENT.zh);
-    const viChars = Array.from(LETTER_CONTENT.vi);
-    let zhIdx = 0;
-    let viIdx = 0;
-
-    const finishInstant = () => {
-      clearInterval(letterTimer);
-      if (letterZhStream) letterZhStream.textContent = LETTER_CONTENT.zh;
-      if (letterViStream) letterViStream.textContent = LETTER_CONTENT.vi;
-    };
-
-    letterTimer = window.setInterval(() => {
-      if (zhIdx < zhChars.length) {
-        zhIdx = Math.min(zhChars.length, zhIdx + 2);
-        if (letterZhStream) letterZhStream.textContent = zhChars.slice(0, zhIdx).join("");
-      } else if (viIdx < viChars.length) {
-        viIdx = Math.min(viChars.length, viIdx + 3);
-        if (letterViStream) letterViStream.textContent = viChars.slice(0, viIdx).join("");
-      } else {
-        finishInstant();
-        clearTimeout(letterAutoAdvanceTimer);
-        letterAutoAdvanceTimer = window.setTimeout(() => {
-          if (activeStageView === "letter") proceedFromLetterToFinale();
-        }, 3200);
-      }
-    }, 45);
-  }
-
-  function proceedFromLetterToFinale() {
-    clearInterval(letterTimer);
-    clearTimeout(letterAutoAdvanceTimer);
-    if (screenLetter) screenLetter.hidden = true;
-    activeStageView = "finale";
-
-    if (inFallbackMode) {
-      renderLiteFinaleCard();
-      return;
-    }
-
-    cinemaUiLayer.hidden = false;
-    rawFilmstrip?.setVisible(false);
-    engine?.startFinaleOnly?.();
-  }
-
-  btnLetterContinue?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    proceedFromLetterToFinale();
-  });
-
-  /* ===== 5a. LOVE COUPONS CAROUSEL (100天愛的兌換券) ===== */
-  function spawnHeartBurst(x, y) {
-    for (let i = 0; i < 7; i++) {
-      const el = document.createElement("span");
-      el.className = "floating-heart-burst";
-      el.textContent = "❤";
-      el.style.left = `${x - 8}px`;
-      el.style.top = `${y - 8}px`;
-      el.style.setProperty("--dx", `${Math.round((Math.random() - 0.5) * 90)}px`);
-      el.style.setProperty("--dy", `${Math.round(-45 - Math.random() * 55)}px`);
-      document.body.appendChild(el);
-      window.setTimeout(() => el.remove(), 950);
-    }
-  }
-
-  async function openCouponsStage() {
-    await ensureStoryCss();
-    activeStageView = "coupons";
-    hideAllInteractiveModals();
-    if (finaleOverlay) finaleOverlay.hidden = true;
-    if (photoCaptionOverlay) photoCaptionOverlay.hidden = true;
-    if (climaxOverlay) climaxOverlay.hidden = true;
-    rawFilmstrip?.setVisible(false);
-
-    if (!inFallbackMode) engine?.startBackdropMode?.();
-
-    if (couponsTitleZh) couponsTitleZh.textContent = COUPONS_META.titleZh;
-    if (couponsTitleVi) couponsTitleVi.textContent = COUPONS_META.titleVi;
-    if (couponsHintVi) couponsHintVi.textContent = COUPONS_META.hintVi;
-    if (btnCouponsNext) btnCouponsNext.textContent = COUPONS_META.nextBtnLabel;
-
-    let redeemed = new Set(safeReadStorage(STORAGE_COUPONS_KEY, []));
-    if (couponsTrack && couponsDots) {
-      couponsTrack.innerHTML = "";
-      couponsDots.innerHTML = "";
-
-      LOVE_COUPONS.forEach((coupon, idx) => {
-        const isUsed = redeemed.has(coupon.id);
-        const card = document.createElement("button");
-        card.type = "button";
-        card.className = `coupon-ticket${isUsed ? " is-torn" : ""}`;
-        card.dataset.couponId = coupon.id;
-        card.innerHTML = `
-          <div class="coupon-ticket-main">
-            <span class="coupon-icon" aria-hidden="true">${coupon.icon}</span>
-            <span class="coupon-zh">${coupon.zh}</span>
-            <span class="coupon-vi">${coupon.vi}</span>
-            <span class="coupon-stamp">${COUPONS_META.usedLabelZh} · ${COUPONS_META.usedLabelVi}</span>
-          </div>
-          <div class="coupon-stub">
-            <span class="coupon-stub-action">${isUsed ? COUPONS_META.usedLabelVi : COUPONS_META.useActionVi}</span>
-          </div>
-        `;
-        card.addEventListener("click", (e) => {
-          const rect = card.getBoundingClientRect();
-          const cx = e.clientX || rect.left + rect.width * 0.72;
-          const cy = e.clientY || rect.top + rect.height * 0.5;
-          if (!redeemed.has(coupon.id)) {
-            redeemed.add(coupon.id);
-            card.classList.add("is-torn");
-            const actionEl = card.querySelector(".coupon-stub-action");
-            if (actionEl) actionEl.textContent = COUPONS_META.usedLabelVi;
-            safeWriteStorage(STORAGE_COUPONS_KEY, Array.from(redeemed));
-            spawnHeartBurst(cx, cy);
-          } else {
-            redeemed.delete(coupon.id);
-            card.classList.remove("is-torn");
-            const actionEl = card.querySelector(".coupon-stub-action");
-            if (actionEl) actionEl.textContent = COUPONS_META.useActionVi;
-            safeWriteStorage(STORAGE_COUPONS_KEY, Array.from(redeemed));
-          }
+  /* ===== WEBGL ENGINE (Lazy-loaded for Screen 11 Climax & Final Digital Frame Mode) ===== */
+  async function ensureWebGLEngine() {
+    if (engine) return engine;
+    if (!enginePromise) {
+      enginePromise = import("./gl/cinema3d.js").then(({ initCinematicWebGL }) => {
+        engine = initCinematicWebGL({
+          canvas: webglCanvas,
+          videoEl,
+          audio,
+          onFrameModeUi: ({ photo, flipped, pausedSec, cycleSecLeft }) => {
+            if (frameLiveDay) frameLiveDay.hidden = false;
+            if (frameStatusBar) {
+              frameStatusBar.hidden = false;
+              frameStatusCaption.textContent =
+                pausedSec > 0
+                  ? `Tạm dừng ${pausedSec}s · ${photo.displayDate || "100 天"}`
+                  : `${flipped ? "Mặt sau bưu thiếp" : photo.titleVi} · Chạm để xem thiệp`;
+              frameCycleTimer.textContent = `${cycleSecLeft}s`;
+            }
+          },
+          onFrameCycleDone: async () => {
+            if (frameLiveDay) frameLiveDay.hidden = true;
+            await audio.restartFromBeginning();
+            startStoryFlow(0);
+          },
         });
-        couponsTrack.appendChild(card);
-
-        const dot = document.createElement("button");
-        dot.type = "button";
-        dot.className = `coupon-dot${idx === 0 ? " is-active" : ""}`;
-        dot.setAttribute("aria-label", `Phiếu ${idx + 1}`);
-        dot.addEventListener("click", () => {
-          card.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-        });
-        couponsDots.appendChild(dot);
-      });
-
-      couponsTrack.onscroll = () => {
-        const cards = Array.from(couponsTrack.children);
-        const center = couponsTrack.scrollLeft + couponsTrack.clientWidth * 0.5;
-        let bestIdx = 0;
-        let bestDist = Infinity;
-        cards.forEach((c, i) => {
-          const d = Math.abs(c.offsetLeft + c.offsetWidth * 0.5 - center);
-          if (d < bestDist) {
-            bestDist = d;
-            bestIdx = i;
-          }
-        });
-        Array.from(couponsDots.children).forEach((d, i) => d.classList.toggle("is-active", i === bestIdx));
-      };
-    }
-
-    if (screenCoupons) screenCoupons.hidden = false;
-  }
-
-  btnCouponsNext?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    openNext100Stage();
-  });
-
-  /* ===== 5b. NEXT 100 DAYS BUCKET LIST ===== */
-  async function openNext100Stage() {
-    await ensureStoryCss();
-    activeStageView = "next100";
-    hideAllInteractiveModals();
-
-    if (next100TitleZh) next100TitleZh.textContent = NEXT_100_META.titleZh;
-    if (next100TitleVi) next100TitleVi.textContent = NEXT_100_META.titleVi;
-    if (btnNext100Frame) btnNext100Frame.textContent = NEXT_100_META.nextBtnLabel;
-
-    const checked = new Set(safeReadStorage(STORAGE_NEXT100_KEY, []));
-    if (next100List) {
-      next100List.innerHTML = "";
-      NEXT_100_ITEMS.forEach((item, idx) => {
-        const li = document.createElement("li");
-        li.className = `next100-item${checked.has(item.id) ? " is-checked" : ""}`;
-        li.style.animationDelay = `${idx * 160}ms`;
-        li.innerHTML = `
-          <button type="button" class="next100-btn">
-            <svg class="hand-check-svg" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="#8a2a3a" stroke-width="1.8" />
-              <path class="hand-check-mark" d="M6.5 12.5 L10.5 16.5 L18 7.5" fill="none" stroke="#9d2c42" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <span class="next100-copy">
-              <span class="next100-zh">${item.zh}</span>
-              <span class="next100-vi">${item.vi}</span>
-            </span>
-          </button>
-        `;
-        li.querySelector("button")?.addEventListener("click", () => {
-          if (checked.has(item.id)) {
-            checked.delete(item.id);
-            li.classList.remove("is-checked");
-          } else {
-            checked.add(item.id);
-            li.classList.add("is-checked");
-          }
-          safeWriteStorage(STORAGE_NEXT100_KEY, Array.from(checked));
-        });
-        next100List.appendChild(li);
+        return engine;
       });
     }
-
-    if (screenNext100) screenNext100.hidden = false;
-  }
-
-  btnNext100Frame?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    hideAllInteractiveModals();
-    enterFrameStage();
-  });
-
-  function enterFrameStage() {
-    activeStageView = "frame";
-    refreshLiveDayBadges();
-    if (inFallbackMode) {
-      renderLiteGridFrame();
-      return;
-    }
-    cinemaUiLayer.hidden = false;
-    if (frameLiveDay) frameLiveDay.hidden = false;
-    engine?.startFrameMode?.({ photoIdx: 0, flipped: false });
-  }
-
-  btnFinaleNext?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    if (finaleOverlay) finaleOverlay.hidden = true;
-    openCouponsStage();
-  });
-
-  /* ===== 7. FULL LITE / CSS FALLBACK MODE (Never Stops Music!) ===== */
-  function buildLiteSlides() {
-    const chMap = Object.fromEntries(CHAPTERS.map((c) => [c.id, c]));
-    const slides = [];
-    let day = 1;
-    const total = ALL_PHOTOS.length + 1;
-    ALL_PHOTOS.forEach((p, i) => {
-      if (p.chapter === "ch4_video" && slides.every((s) => s.kind !== "video")) {
-        slides.push({
-          kind: "video",
-          day: p.frameDay || Math.min(98, Math.round((day / total) * 98)),
-          titleZh: "一起吃飯的日常",
-          titleVi: VIDEO_CLIP.titleVi,
-          displayDate: VIDEO_CLIP.displayDate,
-          chZh: "十一月十九",
-          chVi: "Bình yên thường ngày",
-        });
-      }
-      const chInfo = chMap[p.chapter] || {};
-      const resolvedDay =
-        typeof p.frameDay === "number" && p.frameDay > 0
-          ? Math.max(day, p.frameDay)
-          : Math.min(99, Math.max(day, Math.round(((i + 1) / total) * 99)));
-      day = resolvedDay;
-      slides.push({
-        kind: "photo",
-        photo: p,
-        day: resolvedDay,
-        titleZh: p.titleZh,
-        titleVi: p.titleVi,
-        displayDate: p.displayDate || "我們的故事",
-        chZh: chInfo.titleZh || "我們的記憶",
-        chVi: chInfo.titleVi || "Kỷ niệm bên nhau",
-      });
-    });
-    return slides;
-  }
-
-  function renderLiteFinaleCard() {
-    activeStageView = "finale";
-    cssFallbackStage.hidden = false;
-    cssFallbackStage.innerHTML = `
-      <div class="css-fallback-card">
-        <img src="${HERO_PHOTO.fullSrc}" alt="${HERO_PHOTO.titleVi}" style="object-position:${HERO_PHOTO.objectPosition || "center"};" />
-        <div class="css-fallback-chin">
-          <span class="lite-cap-zh">我愛你 · ${HERO_PHOTO.titleZh}</span>
-          <span class="lite-cap-vi">Anh yêu em · Mãi bên nhau như ngày đầu</span>
-        </div>
-      </div>
-      <button type="button" id="btn-lite-finale-next" class="btn-stage-cta">繼續 · Mở quà tiếp →</button>
-    `;
-    document.getElementById("btn-lite-finale-next")?.addEventListener("click", () => {
-      openCouponsStage();
-    });
+    return enginePromise;
   }
 
   function renderLiteGridFrame() {
     activeStageView = "frame";
+    refreshLiveDayBadges();
+    if (webglCanvas) webglCanvas.style.display = "none";
+    if (cinemaUiLayer) cinemaUiLayer.hidden = true;
+    if (storyRoot) storyRoot.hidden = true;
     cssFallbackStage.hidden = false;
     const live = formatLiveTogetherStatus();
     cssFallbackStage.innerHTML = `
@@ -586,177 +169,95 @@ function bootstrap() {
         ).join("")}
       </div>
     `;
+    revealFrameControlsTemporarily();
   }
 
-  async function activateCssFallback() {
-    if (inFallbackMode) return;
-    inFallbackMode = true;
-    await ensureStoryCss();
-    // IMPORTANT: Strictly preserve audio playback & currentTime (NEVER stop music!)
-    engine?.stop();
-    if (webglCanvas) webglCanvas.style.display = "none";
-    cinemaUiLayer.hidden = true;
-    hideAllInteractiveModals();
-    cssFallbackStage.hidden = false;
-    activeStageView = "movie";
+  async function enterFrameStage() {
+    activeStageView = "frame";
+    refreshLiveDayBadges();
+    storyController?.stop();
+    if (storyRoot) storyRoot.hidden = true;
 
-    const slides = buildLiteSlides();
-    let idx = 0;
-
-    const renderSlide = () => {
-      if (idx >= slides.length) {
-        clearInterval(fallbackTimer);
-        openLetterStage();
-        return;
-      }
-      const s = slides[idx];
-      const mediaHtml =
-        s.kind === "video"
-          ? `<video src="${VIDEO_CLIP.src}" poster="${VIDEO_CLIP.poster}" autoplay muted playsinline loop></video>`
-          : `<img src="${s.photo.fullSrc}" alt="${s.titleVi}" style="object-position:${s.photo.objectPosition || "center"};" />`;
-      cssFallbackStage.innerHTML = `
-        <div class="lite-chapter-top">
-          <h2>${s.chZh}</h2>
-          <p>${s.chVi}</p>
-        </div>
-        <div class="css-fallback-card">
-          ${mediaHtml}
-          <div class="css-fallback-chin">
-            <span class="lite-cap-zh">${s.titleZh}</span>
-            <span class="lite-cap-vi">${s.displayDate} · ${s.titleVi}</span>
-          </div>
-        </div>
-        <div class="lite-day-pill">第 ${s.day} 天 · Ngày ${s.day}</div>
-      `;
-    };
-
-    renderSlide();
-    clearInterval(fallbackTimer);
-    fallbackTimer = window.setInterval(() => {
-      idx++;
-      renderSlide();
-    }, 3500);
-  }
-
-  const filmstripProxy = {
-    setProgress(k, sceneId) {
-      const isExpanded =
-        sceneId !== "opening" &&
-        sceneId !== "scene8_finale" &&
-        (sceneId === "scene7_climax" || performance.now() < stripExpandedUntil);
-      rawFilmstrip?.setProgress(k, isExpanded);
-    },
-    setClimax(v) {
-      rawFilmstrip?.setClimax(v);
-    },
-  };
-
-  async function ensureWebGLEngine() {
-    if (engine) return engine;
-    if (!enginePromise) {
-      enginePromise = import("./gl/cinema3d.js").then(({ initCinematicWebGL }) => {
-        engine = initCinematicWebGL({
-          canvas: webglCanvas,
-          videoEl,
-          audio,
-          filmstrip: filmstripProxy,
-          onChapterEnter: showChapterTitleOnce,
-          onPhotoCaption: updatePhotoCaption,
-          onClimaxUi: ({ count, showHandwriting, writeProgress, showSubtitles }) => {
-            if (!climaxOverlay) return;
-            climaxOverlay.hidden = count === 0 && !showHandwriting;
-            climaxOverlay.classList.toggle("has-title", Boolean(showSubtitles));
-            if (climaxCountEl && count > 0) {
-              climaxCountEl.textContent = `第 ${count} 天 · Ngày ${count}`;
-            }
-            if (climaxInkSvg) {
-              climaxInkSvg.hidden = !showHandwriting;
-              if (showHandwriting) {
-                const p = Math.max(0, Math.min(1, writeProgress || 0));
-                climaxInkPaths.forEach((pathEl, idx) => {
-                  const segStart = idx * 0.25;
-                  const segP = Math.max(0, Math.min(1, (p - segStart) / 0.5));
-                  pathEl.style.strokeDashoffset = String(Math.round(100 * (1 - segP)));
-                });
-              }
-            }
-          },
-          onFinaleUi: ({ show, writeProgress, heartBeatScale }) => {
-            if (!finaleOverlay) return;
-            finaleOverlay.hidden = !show;
-            if (!show) return;
-            if (climaxOverlay) climaxOverlay.hidden = true;
-            if (photoCaptionOverlay) photoCaptionOverlay.hidden = true;
-            if (finaleWriteText) {
-              const p = Math.max(0, Math.min(1, writeProgress || 0));
-              finaleWriteText.style.strokeDashoffset = String(Math.round(480 * (1 - p)));
-              finaleWriteText.style.fillOpacity = String(Math.max(0, (p - 0.4) / 0.6));
-            }
-            if (finaleHeart && heartBeatScale) {
-              finaleHeart.style.transform = `scale(${heartBeatScale.toFixed(3)})`;
-            }
-          },
-          onFrameModeUi: ({ photo, flipped, pausedSec, cycleSecLeft }) => {
-            if (fireflySvg) fireflySvg.hidden = true;
-            if (chapterOverlay) chapterOverlay.hidden = true;
-            if (photoCaptionOverlay) photoCaptionOverlay.hidden = true;
-            if (climaxOverlay) climaxOverlay.hidden = true;
-            if (finaleOverlay) finaleOverlay.hidden = true;
-            if (rawFilmstrip) rawFilmstrip.setVisible(false);
-            if (frameLiveDay) frameLiveDay.hidden = false;
-            if (frameStatusBar) {
-              frameStatusBar.hidden = false;
-              frameStatusCaption.textContent =
-                pausedSec > 0
-                  ? `Tạm dừng ${pausedSec}s · ${photo.displayDate || "100 天"}`
-                  : `${flipped ? "Mặt sau bưu thiếp" : photo.titleVi} · Chạm để xem thiệp`;
-              frameCycleTimer.textContent = `${cycleSecLeft}s`;
-            }
-          },
-          onMovieFinished: () => openLetterStage(),
-          onFinaleDone: () => openCouponsStage(),
-          onFrameCycleDone: async () => {
-            if (frameLiveDay) frameLiveDay.hidden = true;
-            await audio.restartFromBeginning();
-            startFullMovieFlow(0);
-          },
-          onLowFpsFallback: () => activateCssFallback(),
-        });
-        return engine;
-      });
-    }
-    return enginePromise;
-  }
-
-  // Heavy WebGL engine + 25-photo decode only starts on user interaction (#btn-open-envelope / #btn-skip-passcode)
-  // so initial landing paint & mobile TBT stay instant (~0ms blocking).
-
-  async function startFullMovieFlow(startAtSec = 0, { deterministic = false } = {}) {
-    ensureFullCjkFont();
-    activeStageView = "movie";
-    lastShownChapter = "";
-    stripExpandedUntil = 0;
-    hideAllInteractiveModals();
-    if (frameLiveDay) frameLiveDay.hidden = true;
-    if (frameStatusBar) frameStatusBar.hidden = true;
-    if (photoCaptionOverlay) photoCaptionOverlay.hidden = true;
-    if (finaleOverlay) finaleOverlay.hidden = true;
-
-    if (isLiteQueryEnabled() || inFallbackMode) {
-      activateCssFallback();
+    if (liteMode) {
+      await ensureStoryCss();
+      renderLiteGridFrame();
       return;
     }
 
-    await audio.ensureBeatsLoaded?.();
-    const fs = await ensureFilmstrip();
-    fs.setVisible(true);
-    fs.setClimax(false);
-    cinemaUiLayer.hidden = false;
-    requestAnimationFrame(() => fs.measure());
+    if (cssFallbackStage) cssFallbackStage.hidden = true;
+    if (webglCanvas) webglCanvas.style.display = "block";
+    if (cinemaUiLayer) cinemaUiLayer.hidden = false;
+    const filmDock = document.getElementById("filmstrip-dock");
+    if (filmDock) filmDock.hidden = true;
+    if (frameLiveDay) frameLiveDay.hidden = false;
 
-    const eng = await ensureWebGLEngine();
-    const ok = await eng.startMovie(startAtSec, { deterministic });
-    if (!ok) activateCssFallback();
+    try {
+      const eng = await ensureWebGLEngine();
+      const heroIdx = Math.max(0, ALL_PHOTOS.findIndex((p) => p.id === "p16"));
+      const ok = await eng.startFrameMode({ photoIdx: heroIdx, flipped: false });
+      if (!ok) {
+        await ensureStoryCss();
+        renderLiteGridFrame();
+      } else {
+        revealFrameControlsTemporarily();
+      }
+    } catch {
+      await ensureStoryCss();
+      renderLiteGridFrame();
+    }
+  }
+
+  /* ===== 16-SCREEN INSTAGRAM STORY CONTROLLER (Lazy-loaded on Unlock) ===== */
+  async function ensureStoryController() {
+    if (storyController) return storyController;
+    if (!storyInitPromise) {
+      storyInitPromise = Promise.all([ensureStoryCss(), import("./storyEngine.js")]).then(
+        ([, { initStoryExperience }]) => {
+          storyController = initStoryExperience({
+            stageRoot: storyRoot,
+            audio,
+            isLiteMode: liteMode,
+            onShowClimaxWebGL: async () => {
+              if (liteMode) return;
+              try {
+                const eng = await ensureWebGLEngine();
+                if (storyController?.getState().screenId !== "climax_100") return;
+                if (webglCanvas) webglCanvas.style.display = "block";
+                const ok = await eng.startClimaxLoop();
+                if (ok && storyController?.getState().screenId === "climax_100") {
+                  storyRoot?.querySelector(".story-shell")?.classList.add("has-webgl-bg");
+                }
+              } catch {}
+            },
+            onHideClimaxWebGL: () => {
+              engine?.stop();
+              if (webglCanvas) webglCanvas.style.display = "none";
+              storyRoot?.querySelector(".story-shell")?.classList.remove("has-webgl-bg");
+            },
+            onEnterDigitalFrame: () => enterFrameStage(),
+          });
+          return storyController;
+        }
+      );
+    }
+    return storyInitPromise;
+  }
+
+  async function startStoryFlow(startScreenIdx = 0) {
+    ensureFullCjkFont();
+    activeStageView = "story";
+    engine?.stop();
+    if (webglCanvas) webglCanvas.style.display = "none";
+    if (cinemaUiLayer) cinemaUiLayer.hidden = true;
+    if (cssFallbackStage) cssFallbackStage.hidden = true;
+    if (cornerControls) cornerControls.hidden = true;
+    if (frameLiveDay) frameLiveDay.hidden = true;
+    if (frameStatusBar) frameStatusBar.hidden = true;
+
+    const ctrl = await ensureStoryController();
+    await audio.ensureBeatsLoaded?.();
+    if (storyRoot) storyRoot.hidden = false;
+    ctrl.start(startScreenIdx);
   }
 
   /* ===== 3. PASSCODE UNLOCK FLOW ("0909") ===== */
@@ -775,7 +276,7 @@ function bootstrap() {
     if (unlocking) return;
     unlocking = true;
 
-    // Synchronous user gesture call required by iOS audio policy
+    // Synchronous user gesture audio start required by iOS Safari policy
     audio.play().catch(() => {});
     requestWakeLock();
     if (videoEl) videoEl.load();
@@ -785,7 +286,7 @@ function bootstrap() {
 
     window.setTimeout(async () => {
       screenEnvelope.classList.add("is-leaving");
-      await startFullMovieFlow(0);
+      await startStoryFlow(0);
       window.setTimeout(() => {
         screenEnvelope.hidden = true;
         unlocking = false;
@@ -805,7 +306,6 @@ function bootstrap() {
       return;
     }
 
-    // Wrong code: gentle shake & increment counter; after 3 failures reveal "09/09"
     wrongPinCount++;
     passcodeBoxesWrap?.classList.remove("is-shaking");
     void passcodeBoxesWrap?.offsetWidth;
@@ -824,15 +324,11 @@ function bootstrap() {
 
   btnOpenEnvelope?.addEventListener("click", () => {
     ensureFullCjkFont();
+    ensureStoryController();
     btnOpenEnvelope.hidden = true;
     if (passcodePanel) {
       passcodePanel.hidden = false;
       passcodeInput?.focus();
-    }
-    if (isLiteQueryEnabled()) {
-      ensureStoryCss();
-    } else {
-      ensureWebGLEngine().then((eng) => eng?.preloadAll());
     }
     if (audioEl) audioEl.preload = "auto";
   });
@@ -858,28 +354,25 @@ function bootstrap() {
     unlockAndStartGift();
   });
 
+  /* ===== FRAME MODE CONTROLS & LIFECYCLE ===== */
   document.addEventListener("pointerdown", (e) => {
-    if (screenEnvelope.hidden && !e.target.closest("#corner-controls")) {
-      revealControlsTemporarily();
-      if (activeStageView === "frame") engine?.pauseFrameMode10s();
+    if (activeStageView === "frame" && !e.target.closest("#corner-controls")) {
+      revealFrameControlsTemporarily();
+      engine?.pauseFrameMode10s();
     }
   });
 
   btnReplay?.addEventListener("click", async (e) => {
     e.stopPropagation();
-    inFallbackMode = isLiteQueryEnabled();
-    if (webglCanvas && !inFallbackMode) webglCanvas.style.display = "block";
-    cssFallbackStage.hidden = true;
     await audio.restartFromBeginning();
-    await startFullMovieFlow(0);
-    revealControlsTemporarily();
+    await startStoryFlow(0);
   });
 
   btnAudioToggle?.addEventListener("click", async (e) => {
     e.stopPropagation();
     const unmuted = await audio.toggle();
     if (audioIconEl) audioIconEl.textContent = unmuted ? "❚❚" : "♪";
-    revealControlsTemporarily();
+    revealFrameControlsTemporarily();
   });
 
   audio.onChange((snap) => {
@@ -894,60 +387,48 @@ function bootstrap() {
   });
 
   window.addEventListener("pagehide", () => {
-    clearInterval(fallbackTimer);
-    clearInterval(letterTimer);
-    clearTimeout(letterAutoAdvanceTimer);
+    storyController?.stop();
+    engine?.stop();
   });
 
-  window.__CINEMA_APP__ = {
+  const api = {
     getState: () => ({
       activeStageView,
-      engine: engine?.getState(),
-      fps: engine?.getFpsReport(),
-      inFallbackMode,
+      liteMode,
+      story: storyController?.getState() || null,
+      engine: engine?.getState() || null,
       audioPlaying: audio.isPlaying(),
+      audioMuted: audio.isMuted(),
       audioTime: audio.getCurrentTime(),
-      controlsHidden: cornerControls?.hidden,
+      audioTargetGain: audio.getTargetGain?.(),
     }),
-    jumpToMovieSec: (sec) => {
+    startStory: async (idx = 0) => {
       screenEnvelope.hidden = true;
-      cinemaUiLayer.hidden = false;
-      hideAllInteractiveModals();
-      return startFullMovieFlow(sec, { deterministic: true });
+      await startStoryFlow(idx);
+      return api.getState();
     },
-    jumpToLetter: () => {
+    goToScreen: async (idx) => {
       screenEnvelope.hidden = true;
-      cinemaUiLayer.hidden = false;
-      openLetterStage();
+      if (activeStageView !== "story" || !storyController) {
+        await startStoryFlow(idx);
+      } else {
+        storyController.goToScreen(idx);
+      }
+      return api.getState();
     },
-    jumpToFinale: () => {
+    nextScreen: () => storyController?.nextScreen(),
+    prevScreen: () => storyController?.prevScreen(),
+    getPoster: () => storyController?.getPoster(),
+    jumpToFrameMode: async (opts) => {
       screenEnvelope.hidden = true;
-      cinemaUiLayer.hidden = false;
-      hideAllInteractiveModals();
-      return ensureWebGLEngine().then((eng) => eng.startFinaleOnly({ deterministicSec: 2.5 }));
-    },
-    jumpToCoupons: () => {
-      screenEnvelope.hidden = true;
-      cinemaUiLayer.hidden = false;
-      openCouponsStage();
-    },
-    jumpToNext100: () => {
-      screenEnvelope.hidden = true;
-      cinemaUiLayer.hidden = false;
-      openNext100Stage();
-    },
-    jumpToFrameMode: (opts) => {
-      screenEnvelope.hidden = true;
-      cinemaUiLayer.hidden = false;
-      hideAllInteractiveModals();
-      if (frameLiveDay) frameLiveDay.hidden = false;
-      return ensureWebGLEngine().then((eng) => eng.startFrameMode(opts));
-    },
-    forceCssFallback: () => {
-      screenEnvelope.hidden = true;
-      activateCssFallback();
+      await enterFrameStage();
+      if (!liteMode && opts) await engine?.startFrameMode(opts);
+      return api.getState();
     },
   };
+
+  window.__STORY_APP__ = api;
+  window.__CINEMA_APP__ = api;
 }
 
 if (document.readyState === "loading") {
