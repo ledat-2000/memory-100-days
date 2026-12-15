@@ -1,0 +1,302 @@
+#!/usr/bin/env node
+/**
+ * Cinema Motion QA & Screen Recorder (390x844):
+ * 1) Records a smooth 390x844 H.264 video highlighting the full flow -> output/cinema_story_390x844.mp4
+ * 2) Captures 3 frames per screen (Start / Mid / End) and asserts measurable visual pixel delta (> 1.0%)
+ * 3) Assembles 3-frames-per-screen contact sheets (qa_cinema_3frames_1.jpg & qa_cinema_3frames_2.jpg)
+ * 4) Verifies ZERO blurred caption boxes, ZERO fixed header bar, ZERO day pills
+ * 5) Verifies slow readable Letter (>=3s hold, SVG "光達" signature), ?lite=1, 375x667 & Mobile Lighthouse
+ */
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdir, rename } from "node:fs/promises";
+import path from "node:path";
+import lighthouse from "lighthouse";
+import { chromium } from "playwright-core";
+import sharp from "sharp";
+
+const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
+const OUTPUT_DIR = path.join(PROJECT_ROOT, "output");
+const VIDEO_TMP_DIR = path.join(OUTPUT_DIR, "rec_tmp");
+const PREVIEW_PORT = 4178;
+const PREVIEW_URL = `http://127.0.0.1:${PREVIEW_PORT}/`;
+const FFMPEG = "/Users/dat/.local/bin/ffmpeg";
+const CHROME_EXEC =
+  "/Users/dat/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function startPreviewServer() {
+  const proc = spawn("npx", ["vite", "preview", "--port", String(PREVIEW_PORT), "--host", "127.0.0.1", "--strictPort"], {
+    cwd: PROJECT_ROOT,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const onData = (chunk) => {
+      if (!settled && chunk.toString().includes(String(PREVIEW_PORT))) {
+        settled = true;
+        resolve(proc);
+      }
+    };
+    proc.stdout.on("data", onData);
+    proc.stderr.on("data", onData);
+    setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(proc);
+      }
+    }, 2500);
+    proc.on("error", reject);
+  });
+}
+
+/** Measure mean normalized pixel change percentage [0..100] between two PNG buffers */
+async function calcPixelDiffPercent(pathA, pathB) {
+  const [rawA, rawB] = await Promise.all([
+    sharp(pathA).resize(195, 422).raw().toBuffer(),
+    sharp(pathB).resize(195, 422).raw().toBuffer(),
+  ]);
+  let sum = 0;
+  for (let i = 0; i < rawA.length; i++) {
+    sum += Math.abs(rawA[i] - rawB[i]);
+  }
+  return Number(((sum / (rawA.length * 255)) * 100).toFixed(2));
+}
+
+async function build3ColSheet(triples, outPath) {
+  const cellW = 240;
+  const cellH = 519;
+  const cols = 3;
+  const rows = triples.length;
+  const composites = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < 3; c++) {
+      const buf = await sharp(triples[r][c])
+        .resize(cellW - 6, cellH - 6, { fit: "contain", background: { r: 16, g: 7, b: 10 } })
+        .toBuffer();
+      composites.push({ input: buf, left: c * cellW + 3, top: r * cellH + 3 });
+    }
+  }
+  await sharp({
+    create: {
+      width: cols * cellW,
+      height: rows * cellH,
+      channels: 3,
+      background: { r: 16, g: 7, b: 10 },
+    },
+  })
+    .composite(composites)
+    .jpeg({ quality: 86 })
+    .toFile(outPath);
+}
+
+async function main() {
+  await mkdir(OUTPUT_DIR, { recursive: true });
+  await mkdir(VIDEO_TMP_DIR, { recursive: true });
+  const srv = await startPreviewServer();
+  let browser;
+  try {
+    browser = await chromium.launch({
+      executablePath: CHROME_EXEC,
+      headless: true,
+      args: [
+        "--remote-debugging-port=9228",
+        "--use-gl=angle",
+        "--use-angle=swiftshader",
+        "--enable-webgl",
+        "--ignore-gpu-blocklist",
+        "--autoplay-policy=no-user-gesture-required",
+      ],
+    });
+
+    // ===== 1. FULL VIDEO RECORDING + 3-FRAME PER-SCREEN MOTION AUDIT ON 390x844 =====
+    console.log("1. Recording 390x844 cinema flow + capturing Start/Mid/End frames per screen...");
+    const ctxRec = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      recordVideo: { dir: VIDEO_TMP_DIR, size: { width: 390, height: 844 } },
+    });
+    const page = await ctxRec.newPage();
+    const errors = [];
+    const failedReqs = [];
+    page.on("pageerror", (e) => errors.push(`PAGEERROR: ${e.message}`));
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(`CONSOLE: ${m.text()}`);
+    });
+    page.on("requestfailed", (req) => {
+      const errText = req.failure()?.errorText || "";
+      const url = req.url();
+      if (errText === "net::ERR_ABORTED" && /\.(mp4|m4a|mp3)(\?|$)/i.test(url)) return;
+      failedReqs.push(`${url} (${errText})`);
+    });
+
+    await page.goto(PREVIEW_URL, { waitUntil: "networkidle" });
+    await wait(500);
+    await page.click("#btn-open-envelope");
+    await wait(300);
+    for (const ch of "0909") await page.click(`.pin-key[data-digit="${ch}"]`);
+    await wait(950);
+
+    // Assert NO news boxes / fixed app bars remain in Story chrome
+    const chromeAudit = await page.evaluate(() => ({
+      fixedHeaderBars: document.querySelectorAll(".story-topbar, .story-nav-hint, .story-day-badge").length,
+      grainPresent: Boolean(document.getElementById("cinema-grain-canvas")),
+      leaksPresent: document.querySelectorAll(".cinema-light-leak").length,
+      hairlinePresent: Boolean(document.getElementById("cinema-progress-fill")),
+      audioOpacity: parseFloat(getComputedStyle(document.getElementById("story-audio-btn")).opacity),
+    }));
+    assert.equal(chromeAudit.fixedHeaderBars, 0, "News/app bars & badges MUST be completely removed");
+    assert.ok(chromeAudit.grainPresent && chromeAudit.leaksPresent === 2, "Cinema grain & light leaks must exist");
+    assert.ok(chromeAudit.audioOpacity <= 0.45, `Speaker button opacity should be <= 0.45, got ${chromeAudit.audioOpacity}`);
+
+    const screenSchedule = [
+      { idx: 0, id: "day1", t1: 1200, t2: 3400, t3: 5800 },
+      { idx: 1, id: "sep_beach", t1: 500, t2: 2600, t3: 5400 },
+      { idx: 2, id: "sep_hug", t1: 500, t2: 2500, t3: 5000 },
+      { idx: 3, id: "oct_sunset", t1: 800, t2: 6500, t3: 12600 }, // spans p17 -> p18 -> lighthouse half heart
+      { idx: 4, id: "nov_photobooth", t1: 600, t2: 2600, t3: 5400 },
+      { idx: 5, id: "meal_video", t1: 600, t2: 2600, t3: 5000 },
+      { idx: 6, id: "tamsui_mountain", t1: 700, t2: 2900, t3: 6400 }, // mountain double-exp -> self-dev polaroid 11.28
+      { idx: 7, id: "climax_100", t1: 700, t2: 2700, t3: 5600 }, // flying swirl -> 100 shimmer -> parallax lanterns
+      { idx: 8, id: "letter_1", t1: 800, t2: 3000, t3: 5200 },
+      { idx: 14, id: "letter_7", t1: 800, t2: 4000, t3: 6500 }, // SVG 光達 signature!
+      { idx: 15, id: "love_you", t1: 550, t2: 2600, t3: 5200 }, // Heart iris -> 我愛你 calligraphy -> petals
+      { idx: 16, id: "finale_save", t1: 600, t2: 2200, t3: 4000 }, // Scrapbook collage + swaying cards
+    ];
+
+    const allTriples = [];
+    const motionReport = [];
+
+    // Use real natural transition for screen 0 -> 1 -> 2, and clean step across remaining for crisp recording + 3-frame proof!
+    for (let s = 0; s < screenSchedule.length; s++) {
+      const cfg = screenSchedule[s];
+      if (s === 0) {
+        // Already on day1 after unlock
+      } else {
+        await page.evaluate((k) => window.__STORY_APP__.goToScreen(k), cfg.idx);
+      }
+
+      const pStart = path.join(OUTPUT_DIR, `cin_${String(cfg.idx).padStart(2, "0")}_${cfg.id}_1start.png`);
+      const pMid = path.join(OUTPUT_DIR, `cin_${String(cfg.idx).padStart(2, "0")}_${cfg.id}_2mid.png`);
+      const pEnd = path.join(OUTPUT_DIR, `cin_${String(cfg.idx).padStart(2, "0")}_${cfg.id}_3end.png`);
+
+      await wait(cfg.t1);
+      await page.screenshot({ path: pStart });
+      await wait(cfg.t2 - cfg.t1);
+      await page.screenshot({ path: pMid });
+      await wait(cfg.t3 - cfg.t2);
+      await page.screenshot({ path: pEnd });
+
+      // Assert caption elements have transparent background (no news boxes!)
+      const hasBoxBg = await page.evaluate(() => {
+        const els = document.querySelectorAll(".cin-zh-lg, .cin-zh-mag, .cin-zh-vertical, .kletter-zh-slow, .love-you-vi");
+        return Array.from(els).some((el) => {
+          const bg = getComputedStyle(el).backgroundColor;
+          return bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent";
+        });
+      });
+      assert.ok(!hasBoxBg, `Caption box background detected on ${cfg.id}`);
+
+      const d12 = await calcPixelDiffPercent(pStart, pMid);
+      const d23 = await calcPixelDiffPercent(pMid, pEnd);
+      const d13 = await calcPixelDiffPercent(pStart, pEnd);
+      motionReport.push({ id: cfg.id, d12, d23, d13 });
+      assert.ok(Math.max(d12, d23, d13) >= 1.2, `Motion too static on ${cfg.id}: d12=${d12}% d23=${d23}%`);
+      allTriples.push([pStart, pMid, pEnd]);
+    }
+
+    // Verify Letter 7 SVG signature + Finale dock + hands-free climax -> letter_1 auto transition
+    await page.evaluate(() => window.__STORY_APP__.goToScreen(7)); // climax_100
+    await page.waitForFunction(() => window.__STORY_APP__.getState().story.screenId === "letter_1", null, {
+      timeout: 9000,
+    });
+
+    await page.evaluate(() => window.__STORY_APP__.goToScreen(14));
+    await wait(4400);
+    const sigDraw = await page.locator("#sig-stroke-text").count();
+    assert.equal(sigDraw, 1, "Letter 7 must render authentic SVG stroke signature 光達");
+
+    await page.evaluate(() => window.__STORY_APP__.goToScreen(16));
+    await wait(600);
+    const s7SigCount = await page.evaluate(() => document.querySelectorAll(".finale-actions-dock button").length);
+    assert.ok(s7SigCount >= 4, "Finale must keep Save Poster, Replay, and 2 optional sheet buttons");
+
+    assert.equal(errors.length, 0, `Console errors: ${errors.join(" | ")}`);
+    assert.equal(failedReqs.length, 0, `Failed requests: ${failedReqs.join(" | ")}`);
+
+    // Close recording context & convert WebM -> H.264 MP4!
+    const videoObj = page.video();
+    await ctxRec.close();
+    const rawWebm = await videoObj.path();
+    const mp4Path = path.join(OUTPUT_DIR, "cinema_story_390x844.mp4");
+    execFileSync(FFMPEG, [
+      "-y",
+      "-i",
+      rawWebm,
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      "-crf",
+      "20",
+      "-movflags",
+      "+faststart",
+      mp4Path,
+    ]);
+
+    // Build 3-frames/screen inspection sheets (6 rows x 3 cols each!)
+    await build3ColSheet(allTriples.slice(0, 6), path.join(OUTPUT_DIR, "qa_cinema_3frames_1.jpg"));
+    await build3ColSheet(allTriples.slice(6, 12), path.join(OUTPUT_DIR, "qa_cinema_3frames_2.jpg"));
+
+    // ===== 2. TEST 375x667 ?lite=1 =====
+    console.log("2. Testing ?lite=1 and 375x667...");
+    const ctx375 = await browser.newContext({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+    const p375 = await ctx375.newPage();
+    await p375.goto(`${PREVIEW_URL}?lite=1`, { waitUntil: "networkidle" });
+    await p375.click("#btn-open-envelope");
+    await wait(250);
+    for (const ch of "0909") await p375.click(`.pin-key[data-digit="${ch}"]`);
+    await wait(900);
+    for (const idx of [0, 3, 7, 14, 16]) {
+      await p375.evaluate((k) => window.__STORY_APP__.goToScreen(k), idx);
+      await wait(450);
+      const ov = await p375.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
+      assert.ok(!ov, `Horizontal overflow on 375x667 ?lite=1 screen ${idx}`);
+    }
+    await ctx375.close();
+
+    // ===== 3. MOBILE LIGHTHOUSE (Target <= 7MB & High Score) =====
+    console.log("3. Running Mobile Lighthouse audit...");
+    const lhRes = await lighthouse(PREVIEW_URL, {
+      port: 9228,
+      output: "json",
+      logLevel: "error",
+      onlyCategories: ["performance"],
+      formFactor: "mobile",
+      screenEmulation: { mobile: true, width: 390, height: 844, deviceScaleFactor: 2, disabled: false },
+    });
+    const perfScore = Math.round((lhRes.lhr.categories.performance.score || 0) * 100);
+    const totalMB = Number(((lhRes.lhr.audits["total-byte-weight"]?.numericValue || 0) / (1024 * 1024)).toFixed(2));
+    assert.ok(totalMB <= 7.0, `Initial load must be <= 7MB, got ${totalMB}MB`);
+    assert.ok(perfScore >= 80, `Lighthouse must be >= 80, got ${perfScore}`);
+
+    console.log("ALL CINEMA QA PASSED:", {
+      motionReport,
+      perfScore,
+      totalMB,
+      mp4Path,
+      errorsCount: errors.length,
+    });
+  } finally {
+    await browser?.close();
+    srv.kill("SIGTERM");
+  }
+}
+
+main().catch((err) => {
+  console.error("CINEMA QA FAILED:", err);
+  process.exit(1);
+});

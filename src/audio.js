@@ -461,6 +461,18 @@ export function createAudioEngine(audioEl) {
     };
   }
 
+  function getNextDownbeatMs(maxWaitMs = 850) {
+    if (!beats.length) return 0;
+    const t = getBeatPulse().time;
+    for (let i = 0; i < beats.length; i++) {
+      const b = beats[i];
+      if (!b.isDownbeat) continue;
+      const diffMs = (b.time - t) * 1000;
+      if (diffMs >= 40 && diffMs <= maxWaitMs) return Math.round(diffMs);
+    }
+    return 0;
+  }
+
   return {
     play,
     pause,
@@ -469,6 +481,7 @@ export function createAudioEngine(audioEl) {
     ensureResume,
     ensureBeatsLoaded,
     getCurrentTime,
+    getNextDownbeatMs,
     setDuckGain,
     playSfx,
     getTargetGain: () => bgmTargetGain,

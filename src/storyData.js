@@ -1,6 +1,6 @@
 import { LETTER_CONTENT, LETTER_SENTENCES } from "./content/letter.js";
 
-const LETTER_TRANSITIONS = ["tr-ink-blur", "tr-crossfade-dream", "tr-slide-left"];
+const LETTER_CAMERAS = ["pushIn", "tiltUp", "panRight", "pullOut", "gentleRotate", "panLeft", "dollyZoom"];
 
 export const LETTER_SCREENS = LETTER_SENTENCES.map((item, idx) => ({
   id: `letter_${idx + 1}`,
@@ -9,13 +9,14 @@ export const LETTER_SCREENS = LETTER_SENTENCES.map((item, idx) => ({
   totalSentences: LETTER_SENTENCES.length,
   sentence: item,
   index: 9 + idx,
-  chapterZh: LETTER_CONTENT.headingZh,
-  chapterVi: `${LETTER_CONTENT.headingVi} (${idx + 1}/${LETTER_SENTENCES.length})`,
   theme: "theme-wine",
-  transition: LETTER_TRANSITIONS[idx % LETTER_TRANSITIONS.length],
-  durationMs: null, // Self-paced clock: 110ms/char + 0.8s VI fade + min(12s, 3s + 0.3s*N) hold
+  gradeClass: "grade-wine",
+  cameraMotion: LETTER_CAMERAS[idx % LETTER_CAMERAS.length],
+  transitionOut: idx === LETTER_SENTENCES.length - 1 ? "heart_iris" : "dust_dissolve",
+  durationMs: null, // Strictly self-paced: 110ms/char -> 0.8s fade -> min(12s, 3s + 0.3s*N)
   dayStart: 100,
   dayEnd: 100,
+  dayLabel: "100",
   preloadIds: [item.bgId, LETTER_SENTENCES[idx + 1]?.bgId || "p18"].filter(Boolean),
 }));
 
@@ -23,11 +24,11 @@ export const STORY_SCREENS = [
   {
     id: "day1",
     index: 1,
-    chapterZh: "序章 · 第一天",
-    chapterVi: "Ngày đầu tiên",
     theme: "theme-noir",
-    transition: "tr-gold-sparkle",
-    durationMs: 6500,
+    gradeClass: "grade-noir",
+    cameraMotion: "pushIn",
+    transitionOut: "flash_leak",
+    durationMs: 7000,
     dayStart: 1,
     dayEnd: 12,
     preloadIds: ["p23", "p11", "p13"],
@@ -35,10 +36,10 @@ export const STORY_SCREENS = [
   {
     id: "sep_beach",
     index: 2,
-    chapterZh: "九月 · 海邊與風箏",
-    chapterVi: "Tháng 9 · Biển xanh & Cánh diều",
     theme: "theme-sea",
-    transition: "tr-slide-left",
+    gradeClass: "grade-sep",
+    cameraMotion: "panRight",
+    transitionOut: "whip_pan",
     durationMs: 7000,
     dayStart: 13,
     dayEnd: 20,
@@ -47,10 +48,10 @@ export const STORY_SCREENS = [
   {
     id: "sep_hug",
     index: 3,
-    chapterZh: "九月 · 擁抱海風",
-    chapterVi: "Tháng 9 · Ôm nhau trước biển",
     theme: "theme-sea",
-    transition: "tr-zoom-wave",
+    gradeClass: "grade-sep",
+    cameraMotion: "pullOut",
+    transitionOut: "iris_circle",
     durationMs: 6500,
     dayStart: 21,
     dayEnd: 32,
@@ -59,11 +60,11 @@ export const STORY_SCREENS = [
   {
     id: "oct_sunset",
     index: 4,
-    chapterZh: "十月 · 夕陽與半顆愛心",
-    chapterVi: "Tháng 10 · Hoàng hôn & Trái tim hải đăng",
     theme: "theme-sunset",
-    transition: "tr-crossfade-dream",
-    durationMs: 14000, // 4 photos x 3.5s each (p17, p18, p20, p26 lighthouse heart)
+    gradeClass: "grade-oct",
+    cameraMotion: "dollyZoom",
+    transitionOut: "film_burn",
+    durationMs: 14000, // 4 sunset / lighthouse photos x 3.5s
     dayStart: 33,
     dayEnd: 55,
     preloadIds: ["p17", "p18", "p20", "p26", "p05", "p06"],
@@ -71,10 +72,10 @@ export const STORY_SCREENS = [
   {
     id: "nov_photobooth",
     index: 5,
-    chapterZh: "十一月的夜 · 人生四格",
-    chapterVi: "Tháng 11 · Dải ảnh Photobooth",
     theme: "theme-night",
-    transition: "tr-polaroid-flip",
+    gradeClass: "grade-nov",
+    cameraMotion: "gentleRotate",
+    transitionOut: "paper_tear",
     durationMs: 7000,
     dayStart: 56,
     dayEnd: 67,
@@ -83,10 +84,10 @@ export const STORY_SCREENS = [
   {
     id: "meal_video",
     index: 6,
-    chapterZh: "一起吃飯的日常",
-    chapterVi: "Những bữa cơm bên nhau",
     theme: "theme-night",
-    transition: "tr-iris-zoom",
+    gradeClass: "grade-nov",
+    cameraMotion: "tiltUp",
+    transitionOut: "ink_bleed",
     durationMs: 6500,
     dayStart: 68,
     dayEnd: 71,
@@ -95,11 +96,11 @@ export const STORY_SCREENS = [
   {
     id: "tamsui_mountain",
     index: 7,
-    chapterZh: "十一月 · 淡水與你",
-    chapterVi: "Đạm Thủy & Tấm ảnh 11.28",
     theme: "theme-night",
-    transition: "tr-curtain-wipe",
-    durationMs: 7500, // 4.0s Tamsui p22 + 3.5s developed mirror polaroid p07
+    gradeClass: "grade-nov",
+    cameraMotion: "panLeft",
+    transitionOut: "dive_sky",
+    durationMs: 7800, // Double-exposure mountain (4.3s) + self-developing 11.28 polaroid (3.5s)
     dayStart: 72,
     dayEnd: 94,
     preloadIds: ["p22", "p07", "p23", "p16"],
@@ -107,11 +108,11 @@ export const STORY_SCREENS = [
   {
     id: "climax_100",
     index: 8,
-    chapterZh: "第一百天 · 放天燈",
-    chapterVi: "Cao trào 100 ngày · Thả đèn trời",
     theme: "theme-climax",
-    transition: "tr-gold-flash",
-    durationMs: 7000, // 95->100 auto + auto-release "光達 ❤ 美蘭" sky lantern at 2s
+    gradeClass: "grade-climax",
+    cameraMotion: "pullOut",
+    transitionOut: "dust_dissolve",
+    durationMs: 7600, // Flying photo heart + colossal 100 shimmer + parallax lanterns
     dayStart: 95,
     dayEnd: 100,
     preloadIds: [LETTER_SENTENCES[0].bgId, LETTER_SENTENCES[1].bgId],
@@ -120,25 +121,27 @@ export const STORY_SCREENS = [
   {
     id: "love_you",
     index: 9 + LETTER_SCREENS.length,
-    chapterZh: "我愛你",
-    chapterVi: "Anh yêu em",
     theme: "theme-wine",
-    transition: "tr-gold-sparkle",
-    durationMs: 6000,
+    gradeClass: "grade-wine",
+    cameraMotion: "dollyZoom",
+    transitionOut: "soft_bloom",
+    durationMs: 6500,
     dayStart: 100,
     dayEnd: 100,
-    preloadIds: ["p18", "p16"],
+    preloadIds: ["p18", "p16", "p14", "p11", "p22", "p07"],
   },
   {
     id: "finale_save",
     index: 10 + LETTER_SCREENS.length,
-    chapterZh: "我們的第一百天紀念",
-    chapterVi: "Lưu giữ kỷ niệm 100 ngày",
     theme: "theme-wine",
-    transition: "tr-shutter-pop",
+    gradeClass: "grade-wine",
+    cameraMotion: "gentleRotate",
+    transitionOut: "soft_bloom",
     durationMs: null,
     dayStart: 100,
     dayEnd: 100,
     preloadIds: [],
   },
 ];
+
+export { LETTER_CONTENT };
