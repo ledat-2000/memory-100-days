@@ -61,7 +61,6 @@ export function animateCameraMotion({
       tweens.push(gsap.to(bgEl, { ...bgVars, rotation: -1.0 * ampScale }));
     }
   } else if (motionType === "dollyZoom") {
-    // Signature Hitchcock vertigo depth contrast: foreground pushes in, blurred backdrop pulls back!
     gsap.set(fgEl, { scale: 0.99 });
     tweens.push(gsap.to(fgEl, { ...fgVars, scale: 1 + 0.13 * ampScale }));
     if (bgEl) {
@@ -73,10 +72,25 @@ export function animateCameraMotion({
   return tweens;
 }
 
+/** Sample smooth 20-vertex CSS polygon approximating a rounded heart around (50%, 48%) at scale `sc` */
+function sampleHeartPolygon(sc) {
+  const pts = [];
+  const steps = 20;
+  for (let i = 0; i < steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const x = 16 * Math.pow(Math.sin(t), 3);
+    const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+    const px = 50 + x * 3.1 * sc;
+    const py = 48 + y * 2.3 * sc;
+    pts.push(`${px.toFixed(1)}% ${py.toFixed(1)}%`);
+  }
+  return `polygon(${pts.join(", ")})`;
+}
+
 /** Spawn glowing rising dust motes for "dust_dissolve" letter transitions */
 function emitLetterStardust(container) {
   if (!container) return;
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 18; i++) {
     const dot = document.createElement("span");
     dot.className = "letter-stardust-mote";
     dot.style.left = `${14 + Math.random() * 72}%`;
@@ -95,90 +109,85 @@ function emitLetterStardust(container) {
 }
 
 /**
- * Choreograph 10 distinct cinematic transitions via GSAP timelines using real outgoing/incoming DOM slots.
+ * Choreograph 11 distinct compositor-safe cinematic transitions across freshly mounted outLayer / inLayer wrappers.
+ * Avoids heavy ancestor `filter: url(...)` on full-viewport layers so WebGL/SwiftShader compositors never drop frames.
  */
 export function playSceneTransition(
   kind,
-  { outSlot, inSlot, flashEl, burnEl, inkTurbEl, burnTurbEl, heartClipTransformEl, dustLayerEl, isLiteMode = false }
+  { outLayer, inLayer, flashEl, burnEl, dustLayerEl, isLiteMode = false }
 ) {
-  if (!outSlot || !inSlot) return null;
+  if (!outLayer || !inLayer) return null;
 
-  gsap.killTweensOf([outSlot, inSlot, flashEl, burnEl, inkTurbEl, burnTurbEl, heartClipTransformEl]);
-  gsap.set([outSlot, inSlot], { clearProps: "all" });
+  gsap.killTweensOf([flashEl, burnEl]);
   if (flashEl) gsap.set(flashEl, { opacity: 0 });
   if (burnEl) gsap.set(burnEl, { opacity: 0 });
 
-  const tl = gsap.timeline();
+  outLayer.style.zIndex = "2";
+  inLayer.style.zIndex = "3";
+
+  const tl = gsap.timeline({
+    onComplete: () => {
+      gsap.set(inLayer, { clearProps: "clipPath,filter,transform,opacity" });
+      outLayer.remove();
+    },
+  });
 
   if (kind === "flash_leak") {
-    // 1. White bloom + sweeping light leak
-    gsap.set(inSlot, { opacity: 0, scale: 1.04 });
-    tl.to(outSlot, { opacity: 0.2, duration: 0.35, ease: "power2.in" }, 0);
+    // 1. Warm white-gold flash & light leak sweep
+    gsap.set(inLayer, { opacity: 0, scale: 1.04 });
+    tl.to(outLayer, { opacity: 0.15, duration: 0.35, ease: "power2.in" }, 0);
     if (flashEl) {
       tl.fromTo(
         flashEl,
         { opacity: 0, background: "linear-gradient(125deg, #fffaf0 0%, #ffb673 60%, #ffe6c8 100%)" },
         { opacity: 0.85, duration: 0.22, ease: "power2.in" },
-        0.12
-      ).to(flashEl, { opacity: 0, duration: 0.55, ease: "power2.out" }, 0.34);
+        0.08
+      ).to(flashEl, { opacity: 0, duration: 0.52, ease: "power2.out" }, 0.3);
     }
-    tl.to(inSlot, { opacity: 1, scale: 1, duration: 0.52, ease: "power2.out" }, 0.28);
+    tl.to(inLayer, { opacity: 1, scale: 1, duration: 0.52, ease: "power2.out" }, 0.2);
   } else if (kind === "whip_pan") {
-    // 2. Crisp fast horizontal whip pan with horizontal motion blur streak
-    gsap.set(inSlot, { xPercent: 100, opacity: 1, filter: isLiteMode ? "none" : "blur(6px)" });
+    // 2. Fast horizontal whip pan
+    gsap.set(inLayer, { xPercent: 100, opacity: 1 });
     tl.to(
-      outSlot,
+      outLayer,
       {
         xPercent: -100,
-        filter: isLiteMode ? "none" : "blur(8px)",
-        duration: 0.54,
+        filter: isLiteMode ? "none" : "blur(6px)",
+        duration: 0.52,
         ease: "power3.inOut",
       },
       0
-    ).to(
-      inSlot,
-      {
-        xPercent: 0,
-        filter: "none",
-        duration: 0.54,
-        ease: "power3.inOut",
-      },
-      0
-    );
+    ).to(inLayer, { xPercent: 0, duration: 0.52, ease: "power3.inOut" }, 0);
   } else if (kind === "iris_circle") {
-    // 3. Expanding circle iris centered on couple faces + sea -> warm sunset tint sweep
-    gsap.set(inSlot, { clipPath: "circle(0% at 50% 42%)", opacity: 1 });
+    // 3. Expanding circle iris centered on couple faces
+    gsap.set(inLayer, { clipPath: "circle(8% at 50% 42%)", opacity: 1 });
     tl.to(
-      inSlot,
+      inLayer,
       {
         clipPath: "circle(140% at 50% 42%)",
-        duration: 0.82,
+        duration: 0.78,
         ease: "power2.inOut",
       },
       0
-    ).to(outSlot, { opacity: 0.25, duration: 0.72, ease: "sine.in" }, 0.1);
+    ).to(outLayer, { opacity: 0.2, duration: 0.65, ease: "sine.in" }, 0.12);
   } else if (kind === "film_burn") {
-    // 4. Fiery orange analog film burn (SVG feTurbulence displacement when full WebGL/GPU mode active)
-    if (!isLiteMode && burnTurbEl) {
-      gsap.set(outSlot, { filter: "url(#fx-film-burn)" });
-      tl.fromTo(burnTurbEl, { attr: { baseFrequency: 0.012 } }, { attr: { baseFrequency: 0.045 }, duration: 0.75 }, 0);
-    }
+    // 4. Analog fiery orange film burn (overlay gradient burn + warm flash, zero viewport SVG filter stall)
     if (burnEl) {
       tl.fromTo(
         burnEl,
-        { opacity: 0, scale: 0.85 },
-        { opacity: 0.92, scale: 1.25, duration: 0.36, ease: "power2.in" },
+        { opacity: 0, scale: 0.85, xPercent: 18 },
+        { opacity: 0.94, scale: 1.32, xPercent: -10, duration: 0.34, ease: "power2.in" },
         0
-      ).to(burnEl, { opacity: 0, duration: 0.48, ease: "power2.out" }, 0.36);
+      ).to(burnEl, { opacity: 0, duration: 0.48, ease: "power2.out" }, 0.34);
     }
-    gsap.set(inSlot, { opacity: 0, scale: 1.06 });
-    tl.to(outSlot, { opacity: 0, scale: 1.08, duration: 0.6, ease: "power2.inOut" }, 0.08).to(
-      inSlot,
-      { opacity: 1, scale: 1, duration: 0.56, ease: "power2.out" },
-      0.26
+    gsap.set(inLayer, { opacity: 0, scale: 1.05 });
+    tl.to(outLayer, { opacity: 0, scale: 1.08, duration: 0.52, ease: "power2.inOut" }, 0.06).to(
+      inLayer,
+      { opacity: 1, scale: 1, duration: 0.55, ease: "power2.out" },
+      0.24
     );
   } else if (kind === "paper_tear") {
-    // 5. Jagged serrated paper tear: top half rips up, bottom half rips down revealing incoming scene
+    // 5. Jagged serrated paper tear: top rips up, bottom rips down revealing incoming layer
     const topClip =
       "polygon(0% 0%, 100% 0%, 100% 51%, 90% 47%, 80% 52%, 70% 48%, 60% 53%, 50% 48%, 40% 52%, 30% 47%, 20% 52%, 10% 48%, 0% 51%)";
     const botClip =
@@ -191,90 +200,91 @@ export function playSceneTransition(
     tearBot.className = "tear-half-wrap";
     tearBot.style.clipPath = botClip;
 
-    while (outSlot.firstChild) {
-      const node = outSlot.firstChild;
+    while (outLayer.firstChild) {
+      const node = outLayer.firstChild;
       tearTop.appendChild(node.cloneNode(true));
       tearBot.appendChild(node);
     }
-    outSlot.appendChild(tearTop);
-    outSlot.appendChild(tearBot);
+    outLayer.appendChild(tearTop);
+    outLayer.appendChild(tearBot);
+    outLayer.style.zIndex = "4";
 
-    gsap.set(inSlot, { opacity: 1, scale: 1.03 });
-    tl.to(tearTop, { yPercent: -102, rotation: -2.5, duration: 0.72, ease: "power3.inOut" }, 0)
-      .to(tearBot, { yPercent: 102, rotation: 2.5, duration: 0.72, ease: "power3.inOut" }, 0)
-      .to(inSlot, { scale: 1, duration: 0.72, ease: "power2.out" }, 0);
+    gsap.set(inLayer, { opacity: 1, scale: 1.03 });
+    tl.to(tearTop, { yPercent: -104, rotation: -2.5, duration: 0.68, ease: "power3.inOut" }, 0)
+      .to(tearBot, { yPercent: 104, rotation: 2.5, duration: 0.68, ease: "power3.inOut" }, 0)
+      .to(inLayer, { scale: 1, duration: 0.68, ease: "power2.out" }, 0);
   } else if (kind === "ink_bleed") {
-    // 6. Sumi watercolor ink spreading from center outward
-    if (!isLiteMode && inkTurbEl) {
-      gsap.set(inSlot, { clipPath: "circle(3% at 50% 50%)", filter: "url(#fx-ink-bleed)", opacity: 1 });
-      tl.fromTo(inkTurbEl, { attr: { baseFrequency: 0.038 } }, { attr: { baseFrequency: 0.008 }, duration: 0.85 }, 0);
-    } else {
-      gsap.set(inSlot, { clipPath: "circle(3% at 50% 50%)", opacity: 1 });
-    }
+    // 6. Sumi watercolor radial ink-bleed expansion from center
+    gsap.set(inLayer, { clipPath: "circle(6% at 50% 50%)", opacity: 1 });
     tl.to(
-      inSlot,
+      inLayer,
       {
         clipPath: "circle(145% at 50% 50%)",
-        duration: 0.85,
+        duration: 0.78,
         ease: "power2.inOut",
-        onComplete: () => gsap.set(inSlot, { clearProps: "clipPath,filter" }),
       },
       0
-    ).to(outSlot, { opacity: 0.2, duration: 0.7, ease: "sine.in" }, 0.15);
+    ).to(outLayer, { opacity: 0.15, duration: 0.62, ease: "sine.in" }, 0.16);
+  } else if (kind === "blossom_drift") {
+    // 7. Diagonal rose petal curtain wipe into Day 96 Cherry Blossom Moment
+    gsap.set(inLayer, { clipPath: "polygon(0% 100%, 100% 100%, 100% 100%, 0% 100%)", opacity: 1 });
+    if (flashEl) {
+      tl.fromTo(
+        flashEl,
+        { opacity: 0, background: "linear-gradient(155deg, rgba(255,212,226,0.75), rgba(255,232,208,0.45))" },
+        { opacity: 0.5, duration: 0.25, ease: "sine.in" },
+        0
+      ).to(flashEl, { opacity: 0, duration: 0.45, ease: "sine.out" }, 0.25);
+    }
+    tl.to(
+      inLayer,
+      {
+        clipPath: "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)",
+        duration: 0.72,
+        ease: "power2.inOut",
+      },
+      0.04
+    ).to(outLayer, { opacity: 0.2, duration: 0.62 }, 0.1);
   } else if (kind === "dive_sky") {
-    // 7. Camera dives forward straight through image into the golden night sky
-    gsap.set(inSlot, { opacity: 0, scale: 0.86 });
-    tl.to(outSlot, { scale: 2.25, opacity: 0, duration: 0.75, ease: "power2.in" }, 0).to(
-      inSlot,
-      { scale: 1, opacity: 1, duration: 0.7, ease: "power2.out" },
-      0.18
+    // 8. Camera dives straight forward into night sky
+    gsap.set(inLayer, { opacity: 0, scale: 0.88 });
+    tl.to(outLayer, { scale: 2.15, opacity: 0, duration: 0.72, ease: "power2.in" }, 0).to(
+      inLayer,
+      { scale: 1, opacity: 1, duration: 0.68, ease: "power2.out" },
+      0.16
     );
   } else if (kind === "dust_dissolve") {
-    // 8. Old text dissolves upward into glowing gold dust motes
+    // 9. Letter dissolve upward into stardust
     emitLetterStardust(dustLayerEl);
-    gsap.set(inSlot, { opacity: 0, filter: isLiteMode ? "none" : "blur(6px)" });
-    tl.to(
-      outSlot,
-      { y: -22, opacity: 0, filter: isLiteMode ? "none" : "blur(8px)", duration: 0.65, ease: "power2.in" },
-      0
-    ).to(
-      inSlot,
-      { opacity: 1, filter: "blur(0px)", duration: 0.68, ease: "power2.out" },
-      0.24
+    gsap.set(inLayer, { opacity: 0 });
+    tl.to(outLayer, { y: -20, opacity: 0, duration: 0.55, ease: "power2.in" }, 0).to(
+      inLayer,
+      { opacity: 1, duration: 0.6, ease: "power2.out" },
+      0.22
     );
   } else if (kind === "heart_iris") {
-    // 9. Expands smoothly from a true curved bezier SVG heart mask!
-    if (heartClipTransformEl) {
-      gsap.set(inSlot, { clipPath: "url(#fx-heart-clip)", opacity: 1 });
-      gsap.set(heartClipTransformEl, { attr: { transform: "translate(0.5 0.5) scale(0.28) translate(-0.5 -0.48)" } });
-      const st = { sc: 0.28 };
-      tl.to(
-        st,
-        {
-          sc: 3.4,
-          duration: 1.05,
-          ease: "power2.inOut",
-          onUpdate: () => {
-            heartClipTransformEl.setAttribute(
-              "transform",
-              `translate(0.5 0.5) scale(${st.sc.toFixed(3)}) translate(-0.5 -0.48)`
-            );
-          },
-          onComplete: () => gsap.set(inSlot, { clearProps: "clipPath" }),
+    // 10. Crisp 20-point heart-shaped iris expanding smoothly (works 100% natively in every GPU/SwiftShader!)
+    const st = { sc: 0.4 };
+    inLayer.style.opacity = "1";
+    inLayer.style.clipPath = sampleHeartPolygon(st.sc);
+    tl.to(
+      st,
+      {
+        sc: 3.4,
+        duration: 0.88,
+        ease: "power2.inOut",
+        onUpdate: () => {
+          inLayer.style.clipPath = sampleHeartPolygon(st.sc);
         },
-        0
-      );
-    } else {
-      gsap.set(inSlot, { clipPath: "circle(0% at 50% 48%)", opacity: 1 });
-      tl.to(inSlot, { clipPath: "circle(140% at 50% 48%)", duration: 0.9, ease: "power2.inOut" }, 0);
-    }
-    tl.to(outSlot, { opacity: 0.3, duration: 0.8 }, 0.1);
+      },
+      0
+    ).to(outLayer, { opacity: 0.25, duration: 0.72 }, 0.12);
   } else {
-    // 10. Warm soft golden cross-bloom
-    gsap.set(inSlot, { opacity: 0, scale: 1.03 });
-    tl.to(outSlot, { opacity: 0, duration: 0.6, ease: "sine.inOut" }, 0).to(
-      inSlot,
-      { opacity: 1, scale: 1, duration: 0.65, ease: "sine.out" },
+    // 11. Warm soft golden cross-bloom
+    gsap.set(inLayer, { opacity: 0, scale: 1.03 });
+    tl.to(outLayer, { opacity: 0, duration: 0.55, ease: "sine.inOut" }, 0).to(
+      inLayer,
+      { opacity: 1, scale: 1, duration: 0.6, ease: "sine.out" },
       0.1
     );
   }

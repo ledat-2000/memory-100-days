@@ -1,8 +1,13 @@
 {
   "meta": {
-    "totalPhotos": 25,
+    "totalPhotos": 27,
     "heroPhotoId": "p16",
-    "heroAlternatives": ["p23", "p03", "p09", "p24"],
+    "heroAlternatives": [
+      "p23",
+      "p03",
+      "p09",
+      "p24"
+    ],
     "featuredByChapter": {
       "intro": "p23",
       "ch1": "p14",
@@ -20,7 +25,7 @@
       "height": 720,
       "duration": 38.97,
       "trimStart": 33.6,
-      "trimDuration": 4.0
+      "trimDuration": 4
     }
   },
   "chapters": [
@@ -28,35 +33,60 @@
       "id": "intro",
       "titleZh": "我們在一起的第一天",
       "titleVi": "Ngày đầu tiên bên nhau",
-      "photos": ["p23"],
+      "photos": [
+        "p23"
+      ],
       "featured": "p23"
     },
     {
       "id": "ch1",
       "titleZh": "九月 · 我們的開始",
       "titleVi": "Tháng 9 · Khởi đầu",
-      "photos": ["p08", "p11", "p12", "p13", "p03", "p14"],
+      "photos": [
+        "p08",
+        "p11",
+        "p12",
+        "p13",
+        "p03",
+        "p14"
+      ],
       "featured": "p14"
     },
     {
       "id": "ch2",
       "titleZh": "十月 · 一起去走走",
       "titleVi": "Tháng 10 · Cùng nhau rong chơi",
-      "photos": ["p15", "p10", "p17", "p19", "p20", "p16", "p18"],
+      "photos": [
+        "p15",
+        "p10",
+        "p17",
+        "p19",
+        "p20",
+        "p16",
+        "p18"
+      ],
       "featured": "p18"
     },
     {
       "id": "ch3",
       "titleZh": "十一月 · 夜裡的我們",
       "titleVi": "Tháng 11 · Những đêm có nhau",
-      "photos": ["p05", "p06", "p09", "p04"],
+      "photos": [
+        "p05",
+        "p06",
+        "p09",
+        "p04"
+      ],
       "featured": "p09"
     },
     {
       "id": "ch4_video",
       "titleZh": "一起吃飯的日常",
       "titleVi": "Những bữa cơm bên nhau",
-      "photos": ["p21", "p22"],
+      "photos": [
+        "p21",
+        "p22"
+      ],
       "video": "v01",
       "featured": "p22"
     },
@@ -64,7 +94,15 @@
       "id": "ch5_best",
       "titleZh": "最美的時刻",
       "titleVi": "Khoảnh khắc đẹp nhất",
-      "photos": ["p02", "p07", "p24", "p25", "p26"],
+      "photos": [
+        "p02",
+        "p07",
+        "p24",
+        "p25",
+        "p26",
+        "p27",
+        "p28"
+      ],
       "featured": "p24"
     }
   ],
@@ -377,6 +415,30 @@
       "orientation": "landscape",
       "objectPosition": "48% 46%",
       "faces": "Tay Mỹ Lan ghép nửa trái tim cùng Quang Đạt cạnh hải đăng đỏ"
+    },
+    {
+      "id": "p27",
+      "file": "p27.jpg",
+      "chapter": "ch5_best",
+      "date": "2026-12-14",
+      "displayDate": "2026.12.14",
+      "width": 1024,
+      "height": 647,
+      "orientation": "landscape",
+      "objectPosition": "52% 45%",
+      "faces": "Hai đứa mặc áo đen chụp trước màn hình hồng hoa anh đào, Mỹ Lan chống cằm chúm môi siêu cưng"
+    },
+    {
+      "id": "p28",
+      "file": "p28.jpg",
+      "chapter": "ch5_best",
+      "date": "2026-12-14",
+      "displayDate": "2026.12.14",
+      "width": 1024,
+      "height": 1024,
+      "orientation": "portrait",
+      "objectPosition": "50% 48%",
+      "faces": "Cận mặt Quang Đạt làm biểu cảm hài hước chu môi, Mỹ Lan tựa sau vai cười mỉm"
     }
   ]
 }

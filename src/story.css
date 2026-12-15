@@ -47,6 +47,11 @@
   --leak-a: rgba(255, 206, 120, 0.24);
   --leak-b: rgba(128, 114, 218, 0.24);
 }
+.story-shell.theme-blossom {
+  background: radial-gradient(circle at 50% 36%, #3f1d2b 0%, #14080e 100%);
+  --leak-a: rgba(255, 196, 216, 0.34);
+  --leak-b: rgba(255, 216, 186, 0.24);
+}
 .story-shell.theme-climax {
   background: radial-gradient(circle at 50% 42%, #241609 0%, #050304 100%);
   --leak-a: rgba(255, 214, 120, 0.34);
@@ -68,6 +73,9 @@
 .story-shell.grade-nov .cin-depth-fg-img {
   filter: saturate(0.95) contrast(1.08) hue-rotate(4deg);
 }
+.story-shell.grade-blossom .cin-depth-fg-img {
+  filter: saturate(1.08) contrast(1.02) brightness(1.04);
+}
 .story-shell.grade-climax .swarm-photo-tile img {
   filter: saturate(1.14) contrast(1.05) brightness(1.06);
 }
@@ -76,6 +84,14 @@
 .story-shell.is-lite-mode .cin-depth-bg-img,
 .story-shell.is-lite-mode .letter-slow-bg-img {
   filter: brightness(0.45) !important;
+}
+
+.cinema-svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  overflow: hidden;
 }
 
 /* Dual DOM Viewport Slots & Transitions */
@@ -1017,6 +1033,82 @@
   color: #7d3644;
 }
 
+/* ===== SCREEN 8: DEC BLOSSOM MOMENT (p27 -> p28) ===== */
+.dec-sakura-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sakura-petal {
+  position: absolute;
+  top: 0;
+  width: 12px;
+  height: 15px;
+  border-radius: 75% 15% 75% 15%;
+  background: radial-gradient(circle at 30% 30%, #ffe6ef 0%, #f59bb9 78%);
+  opacity: 0.72;
+}
+
+.dec-slide {
+  position: absolute;
+  inset: 0;
+}
+
+.dec-depth-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 120px;
+}
+
+.dec-card {
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 226, 232, 0.34);
+  box-shadow: 0 26px 56px rgba(10, 2, 5, 0.72);
+  transform: translate3d(var(--px-fg), var(--py-fg), 0);
+}
+
+.dec-card-wide {
+  width: min(344px, 88vw);
+  aspect-ratio: 16 / 10.2;
+}
+
+.dec-card-sq {
+  width: min(318px, 82vw);
+  aspect-ratio: 1 / 1;
+}
+
+.pos-dec-heart {
+  top: 13%;
+  right: 11%;
+  width: 50px;
+}
+
+.pos-dec-heart .hand-draw-path {
+  stroke: #ffb8cc;
+}
+
+.pos-dec-star {
+  top: 11%;
+  left: 11%;
+  width: 46px;
+}
+
+.dec-editorial-bl {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 10%;
+  z-index: 6;
+}
+
 /* ===== SCREEN 8: CLIMAX 100 SWARM HEART + SHIMMER + PARALLAX LANTERNS ===== */
 .scr-climax-100 {
   display: flex;
@@ -1210,6 +1302,7 @@
   line-height: 1.56;
   color: #fff6ea;
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.88);
+  text-wrap: balance;
 }
 
 .cin-ink-char {
@@ -1256,6 +1349,7 @@
   font-size: clamp(16px, 4.1vw, 17px);
   line-height: 1.62;
   color: var(--cream-gold);
+  text-wrap: balance;
   opacity: 0;
   transform: translateY(6px);
   transition: opacity 0.8s ease, transform 0.8s ease;
@@ -1396,8 +1490,8 @@
 
 .sb-card-tl { top: 8px; left: 8px; width: 118px; height: 134px; z-index: 2; }
 .sb-card-tr { top: 16px; right: 10px; width: 112px; height: 128px; z-index: 2; }
-.sb-card-bl { bottom: 10px; left: 16px; width: 112px; height: 128px; z-index: 3; }
-.sb-card-br { bottom: 6px; right: 12px; width: 118px; height: 134px; z-index: 3; }
+.sb-card-bl { bottom: 18px; left: 10px; width: 132px; height: 96px; z-index: 3; }
+.sb-card-br { bottom: 6px; right: 12px; width: 116px; height: 122px; z-index: 3; }
 .sb-card-center {
   top: 50%;
   left: 50%;

@@ -4,7 +4,7 @@ import { ALL_PHOTOS, VIDEO_CLIP, getPhoto } from "./config.js";
 import { COUPONS_META, LOVE_COUPONS } from "./content/coupons.js";
 import { NEXT_100_ITEMS, NEXT_100_META } from "./content/next100.js";
 import { generateMemoryPoster1080x1920 } from "./posterGen.js";
-import { STORY_SCREENS } from "./storyData.js";
+import { STORY_SCREENS, TOTAL_STORY_TIMED_MS } from "./storyData.js";
 import { animateCameraMotion, playSceneTransition } from "./storyTransitions.js";
 
 const STORAGE_COUPONS_KEY = "memory100_redeemed_coupons_v2";
@@ -145,11 +145,8 @@ export function initStoryExperience({
         </defs>
       </svg>
 
-      <!-- Dual DOM Viewport Slots enabling real outgoing/incoming transitions -->
-      <main class="story-viewport" id="story-viewport">
-        <div class="cinema-slot cinema-out-slot" id="cinema-out-slot"></div>
-        <div class="cinema-slot cinema-in-slot" id="cinema-in-slot"></div>
-      </main>
+      <!-- Viewport wrapping per-screen fresh DOM layers for glitch-free GPU transitions -->
+      <main class="story-viewport" id="story-viewport"></main>
 
       <!-- Global Cinema Atmosphere Overlay Layers -->
       <div class="cinema-light-leak leak-a" id="cinema-leak-a" aria-hidden="true"></div>
@@ -176,8 +173,8 @@ export function initStoryExperience({
   `;
 
   const shellEl = stageRoot.querySelector("#story-shell");
-  const outSlot = stageRoot.querySelector("#cinema-out-slot");
-  const inSlot = stageRoot.querySelector("#cinema-in-slot");
+  const viewportEl = stageRoot.querySelector("#story-viewport");
+  let inSlot = null;
   const grainCanvas = stageRoot.querySelector("#cinema-grain-canvas");
   const motesLayer = stageRoot.querySelector("#cinema-motes-layer");
   const leakA = stageRoot.querySelector("#cinema-leak-a");
@@ -185,9 +182,6 @@ export function initStoryExperience({
   const flashFx = stageRoot.querySelector("#cinema-flash-fx");
   const burnFx = stageRoot.querySelector("#cinema-burn-fx");
   const dustLayer = stageRoot.querySelector("#cinema-dust-layer");
-  const burnTurbEl = stageRoot.querySelector("#fx-burn-turb");
-  const inkTurbEl = stageRoot.querySelector("#fx-ink-turb");
-  const heartClipXformEl = stageRoot.querySelector("#fx-heart-clip-xform");
   const hairlineFill = stageRoot.querySelector("#cinema-progress-fill");
   const audioBtnEl = stageRoot.querySelector("#story-audio-btn");
   const dayWhisperEl = stageRoot.querySelector("#cinema-day-whisper");
@@ -271,28 +265,14 @@ export function initStoryExperience({
   }
   bindTapNavigation();
 
-  function scheduleDownbeatTransition(fn) {
-    if (waitingBeat) return;
-    waitingBeat = true;
-    const beatWait = audio.getNextDownbeatMs?.(650) || 0;
-    if (beatWait > 45) {
-      addTimer(() => {
-        waitingBeat = false;
-        fn();
-      }, beatWait);
-    } else {
-      waitingBeat = false;
-      fn();
-    }
-  }
-
   function tickTimedLoop(now) {
     if (!running || screenDurationMs === null) {
       progressRaf = 0;
       return;
     }
     if (!lastFrameMs) lastFrameMs = now;
-    const dt = Math.min(80, Math.max(0, now - lastFrameMs));
+    // Only clamp huge tab-switch gaps (>500ms) so visual timeline stays 1:1 with real music clock
+    const dt = Math.min(500, Math.max(0, now - lastFrameMs));
     lastFrameMs = now;
 
     if (document.visibilityState === "visible") {
@@ -305,7 +285,8 @@ export function initStoryExperience({
         highestDay = Math.min(100, Math.max(highestDay, Math.round(curDay)));
       }
       if (screenElapsedMs >= screenDurationMs) {
-        scheduleDownbeatTransition(() => nextScreen());
+        const excess = Math.min(200, screenElapsedMs - screenDurationMs);
+        goToScreen(currentIdx + 1, excess);
         return;
       }
     }
@@ -416,7 +397,6 @@ export function initStoryExperience({
 
       const dateStr = "2026.09.09";
       let ci = 0;
-      // Wait ~0.6s pitch noir, type 2026.09.09, burst into stardust at ~1.7s
       addTimer(() => {
         const iv = addInterval(() => {
           ci++;
@@ -424,7 +404,6 @@ export function initStoryExperience({
           if (ci >= dateStr.length) {
             clearInterval(iv);
             addTimer(() => {
-              // Burst characters into floating sparks
               if (burstLayer) {
                 for (let k = 0; k < 20; k++) {
                   const s = document.createElement("span");
@@ -437,31 +416,31 @@ export function initStoryExperience({
                     y: (Math.random() - 0.5) * 160,
                     scale: 0,
                     opacity: 0,
-                    duration: 0.9,
+                    duration: 0.75,
                     ease: "power2.out",
                     onComplete: () => s.remove(),
                   });
                 }
               }
-              trackTween(gsap.to(noirEl, { opacity: 0, duration: 0.65, ease: "power2.inOut" }));
+              trackTween(gsap.to(noirEl, { opacity: 0, duration: 0.55, ease: "power2.inOut" }));
               trackTween(
-                gsap.to(photoWrap, { opacity: 1, filter: "blur(0px)", duration: 0.9, ease: "power2.out" })
+                gsap.to(photoWrap, { opacity: 1, filter: "blur(0px)", duration: 0.8, ease: "power2.out" })
               );
               animateCameraMotion({
                 fgEl: photoWrap.querySelector(".cin-depth-fg-img"),
                 bgEl: photoWrap.querySelector(".cin-depth-bg-img"),
                 motionType: "pushIn",
-                durationSec: 5.8,
+                durationSec: 4.5,
                 ampScale: amp,
               });
-              setStaggerText(zhEl, "我們在一起的第一天", { stagger: 0.085, delay: 0.2 });
-              trackTween(gsap.to(viEl, { opacity: 1, y: 0, duration: 0.65, delay: 1.35, ease: "sine.out" }));
-              animateSvgDraw(photoWrap, ".hand-draw-path", 0.65, 1.0);
+              setStaggerText(zhEl, "我們在一起的第一天", { stagger: 0.065, delay: 0.15 });
+              trackTween(gsap.to(viEl, { opacity: 1, y: 0, duration: 0.55, delay: 0.95, ease: "sine.out" }));
+              animateSvgDraw(photoWrap, ".hand-draw-path", 0.5, 0.9);
               audio.playSfx("spark");
-            }, 300);
+            }, 200);
           }
-        }, 72);
-      }, 450);
+        }, 60);
+      }, 280);
 
       // Show single right-tap whisper 3s then dissolve cleanly
       addTimer(() => {
@@ -971,29 +950,143 @@ export function initStoryExperience({
 
       let swapped = false;
       const swapIv = addInterval(() => {
-        if (!swapped && screenElapsedMs >= 4200) {
+        if (!swapped && screenElapsedMs >= 3500) {
           swapped = true;
-          trackTween(gsap.to(mountainPhase, { opacity: 0, duration: 0.65, ease: "sine.inOut" }));
+          trackTween(gsap.to(mountainPhase, { opacity: 0, duration: 0.55, ease: "sine.inOut" }));
           if (polaroidPhase) polaroidPhase.hidden = false;
           trackTween(
             gsap.fromTo(
               devCard,
               { opacity: 0, scale: 0.9, rotation: -4 },
-              { opacity: 1, scale: 1, rotation: -1.5, duration: 0.75, ease: "power2.out" }
+              { opacity: 1, scale: 1, rotation: -1.5, duration: 0.65, ease: "power2.out" }
             )
           );
-          // Genuine 2.5s chemical Polaroid development from washed-out milky white -> full vibrant color!
           trackTween(
             gsap.fromTo(
               devImg,
               { filter: "brightness(2.5) contrast(0.35) saturate(0.1) blur(10px)" },
-              { filter: "brightness(1.0) contrast(1.02) saturate(1.06) blur(0px)", duration: 2.5, ease: "power2.out" }
+              { filter: "brightness(1.0) contrast(1.02) saturate(1.06) blur(0px)", duration: 2.0, ease: "power2.out" }
             )
           );
         }
-      }, 100);
+      }, 90);
 
       cleanupCurrentScreen = () => clearInterval(swapIv);
+      return;
+    }
+
+    // 8. DEC MOMENT (2026.12.14 · Day 96): New Blossom Couple Portraits (p27 cheek-poke -> p28 silly close-up)
+    if (scr.id === "dec_moment") {
+      const p27 = getPhoto("p27");
+      const p28 = getPhoto("p28");
+      inSlot.innerHTML = `
+        <div class="scr-stage scr-dec-moment">
+          <div class="dec-sakura-layer" id="dec-sakura-layer" aria-hidden="true">
+            ${Array.from({ length: 10 }, (_, i) => `<span class="sakura-petal s${i % 4}"></span>`).join("")}
+          </div>
+
+          <!-- Slide A: p27 cute pink cherry-blossom portrait framed cleanly with 3D blur backdrop -->
+          <div class="dec-slide dec-slide-a" id="dec-slide-a">
+            <div class="cin-depth-bg-layer">
+              <img class="cin-depth-bg-img" src="${p27.fullSrc}" alt="" style="object-position:${p27.objectPosition || "center"};" />
+            </div>
+            <div class="dec-depth-stage">
+              <div class="dec-card dec-card-wide" id="dec-card-a">
+                <img class="cin-depth-fg-img" src="${p27.fullSrc}" alt="${p27.titleVi}" style="object-position:${p27.objectPosition || "center"};" />
+              </div>
+            </div>
+            <svg class="hand-svg-float pos-dec-heart" viewBox="0 0 80 76" aria-hidden="true">
+              <path class="hand-draw-path" pathLength="100" d="M 40 62 C 19 46 10 34 10 22 A 14 14 0 0 1 40 18 A 14 14 0 0 1 70 22 C 70 34 61 46 40 62 Z" />
+            </svg>
+            <div class="dec-editorial-bl">
+              <span class="cin-script-wipe" id="dec-script">Day 96 · Sakura Glow</span>
+              <h2 class="cin-zh-lg" id="dec-zh-1"></h2>
+              <p class="cin-vi-soft" id="dec-vi-1">${p27.titleVi}</p>
+            </div>
+          </div>
+
+          <!-- Slide B: p28 playful close-up portrait -->
+          <div class="dec-slide dec-slide-b" id="dec-slide-b" hidden>
+            <div class="cin-depth-bg-layer">
+              <img class="cin-depth-bg-img" src="${p28.fullSrc}" alt="" style="object-position:${p28.objectPosition || "center"};" />
+            </div>
+            <div class="dec-depth-stage">
+              <div class="dec-card dec-card-sq" id="dec-card-b">
+                <img class="cin-depth-fg-img" src="${p28.fullSrc}" alt="${p28.titleVi}" style="object-position:${p28.objectPosition || "center"};" />
+              </div>
+            </div>
+            <svg class="hand-svg-float pos-dec-star" viewBox="0 0 64 64" aria-hidden="true">
+              <path class="hand-draw-path" pathLength="100" d="M 32 8 L 36 26 L 54 32 L 36 38 L 32 56 L 28 38 L 10 32 L 28 26 Z" />
+            </svg>
+            <div class="dec-editorial-bl">
+              <h2 class="cin-zh-lg" id="dec-zh-2"></h2>
+              <p class="cin-vi-soft" id="dec-vi-2">${p28.titleVi}</p>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const slideA = inSlot.querySelector("#dec-slide-a");
+      const slideB = inSlot.querySelector("#dec-slide-b");
+
+      animateCameraMotion({
+        fgEl: slideA.querySelector(".cin-depth-fg-img"),
+        bgEl: slideA.querySelector(".cin-depth-bg-img"),
+        motionType: "pushIn",
+        durationSec: 4.0,
+        ampScale: amp,
+      });
+
+      trackTween(
+        gsap.fromTo("#dec-script", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.9, delay: 0.2, ease: "power2.out" })
+      );
+      setStaggerText(inSlot.querySelector("#dec-zh-1"), p27.titleZh, { stagger: 0.06, delay: 0.3 });
+      gsap.set("#dec-vi-1", { opacity: 0, y: 6 });
+      trackTween(gsap.to("#dec-vi-1", { opacity: 1, y: 0, duration: 0.5, delay: 1.0 }));
+      animateSvgDraw(slideA, ".hand-draw-path", 0.55, 0.9);
+
+      inSlot.querySelectorAll(".sakura-petal").forEach((petal, i) => {
+        petal.style.left = `${(i * 11 + 5) % 94}%`;
+        trackTween(
+          gsap.fromTo(
+            petal,
+            { y: -30, rotation: i * 32, opacity: 0 },
+            {
+              y: 860,
+              x: (i % 2 === 0 ? 1 : -1) * (34 + i * 4),
+              rotation: i * 32 + 190,
+              opacity: 0.72,
+              duration: 5.0 + (i % 3) * 0.9,
+              repeat: -1,
+              delay: -i * 0.48,
+              ease: "none",
+            }
+          )
+        );
+      });
+
+      let shownB = false;
+      const bIv = addInterval(() => {
+        if (!shownB && screenElapsedMs >= 3550) {
+          shownB = true;
+          if (slideB) slideB.hidden = false;
+          trackTween(gsap.to(slideA, { opacity: 0, duration: 0.65, ease: "sine.inOut" }));
+          trackTween(gsap.fromTo(slideB, { opacity: 0, scale: 1.06 }, { opacity: 1, scale: 1, duration: 0.65, ease: "power2.out" }));
+          animateCameraMotion({
+            fgEl: slideB.querySelector(".cin-depth-fg-img"),
+            bgEl: slideB.querySelector(".cin-depth-bg-img"),
+            motionType: "pullOut",
+            durationSec: 3.8,
+            ampScale: amp,
+          });
+          setStaggerText(inSlot.querySelector("#dec-zh-2"), p28.titleZh, { stagger: 0.06, delay: 0.15, mode: "bounce" });
+          gsap.set("#dec-vi-2", { opacity: 0, y: 6 });
+          trackTween(gsap.to("#dec-vi-2", { opacity: 1, y: 0, duration: 0.5, delay: 0.85 }));
+          animateSvgDraw(slideB, ".hand-draw-path", 0.45, 0.9);
+        }
+      }, 90);
+
+      cleanupCurrentScreen = () => clearInterval(bIv);
       return;
     }
 
@@ -1138,15 +1231,14 @@ export function initStoryExperience({
       return;
     }
 
-    // 9..15. SLOW UNHURRIED LETTER SENTENCES (Blurred slow-zoom photo bg + ink reveal 110ms/char + 0.8s VI fade + >=3s hold + SVG "光達" signature)
+    // 10..16. CONCISE SINGLE-READ POETIC LETTER (Locked to scr.durationMs: 72ms/char -> 0.5s VI fade -> >=3.2s hold)
     if (scr.kind === "letter_sentence") {
       const { sentence, sentenceIndex, totalSentences } = scr;
       const bgPhoto = getPhoto(sentence.bgId);
       const isLastSentence = sentenceIndex === totalSentences - 1;
       const zhRaw = isLastSentence ? sentence.zh.replace(/——\s*光達\s*$/, "").trim() : sentence.zh;
       const zhChars = Array.from(zhRaw);
-      const totalCharCount = Array.from(sentence.zh).length;
-      const holdDurationMs = Math.min(12000, 3000 + 300 * totalCharCount);
+      const typingTotalMs = Math.min(1650, zhChars.length * 72);
 
       inSlot.innerHTML = `
         <div class="scr-stage scr-letter-kinetic" data-letter-phase="typing">
@@ -1197,7 +1289,7 @@ export function initStoryExperience({
       animateCameraMotion({
         fgEl: bgImg,
         motionType: scr.cameraMotion || "pushIn",
-        durationSec: 12.0,
+        durationSec: (scr.durationMs || 5000) / 1000,
         ampScale: amp,
       });
 
@@ -1205,50 +1297,27 @@ export function initStoryExperience({
       let zhIdx = 0;
       let typeIv = 0;
       let fadeTimer = 0;
-      let holdStartMs = 0;
-      let holdRaf = 0;
 
       const enterHoldPhase = () => {
-        if (phase === "holding" || phase === "done") return;
+        if (phase === "holding") return;
         phase = "holding";
         if (stageEl) stageEl.dataset.letterPhase = "holding";
-        holdStartMs = performance.now();
-
-        const stepHold = (now) => {
-          if (!running || phase !== "holding") return;
-          if (document.visibilityState !== "visible") {
-            holdStartMs = now - Math.min(holdDurationMs, now - holdStartMs);
-            holdRaf = requestAnimationFrame(stepHold);
-            return;
-          }
-          const elapsed = now - holdStartMs;
-          const holdFrac = Math.min(1, elapsed / holdDurationMs);
-          updateHairlineProgress(currentIdx, 0.55 + 0.45 * holdFrac);
-          if (elapsed >= holdDurationMs) {
-            phase = "done";
-            nextScreen();
-            return;
-          }
-          holdRaf = requestAnimationFrame(stepHold);
-        };
-        holdRaf = requestAnimationFrame(stepHold);
       };
 
       const startViFade = () => {
-        if (phase === "fading_vi" || phase === "holding" || phase === "done") return;
+        if (phase === "fading_vi" || phase === "holding") return;
         phase = "fading_vi";
         if (stageEl) stageEl.dataset.letterPhase = "fading_vi";
         if (isLastSentence && sigEl) {
           sigEl.classList.add("is-drawing");
           const sigTxt = sigEl.querySelector("#sig-stroke-text");
           if (sigTxt) {
-            trackTween(gsap.to(sigTxt, { strokeDashoffset: 0, duration: 1.0, ease: "power2.inOut" }));
-            trackTween(gsap.to(sigTxt, { fillOpacity: 1, duration: 0.65, delay: 0.45, ease: "sine.out" }));
+            trackTween(gsap.to(sigTxt, { strokeDashoffset: 0, duration: 0.75, ease: "power2.inOut" }));
+            trackTween(gsap.to(sigTxt, { fillOpacity: 1, duration: 0.5, delay: 0.3, ease: "sine.out" }));
           }
         }
-        updateHairlineProgress(currentIdx, 0.52);
         if (viEl) viEl.classList.add("is-visible");
-        fadeTimer = window.setTimeout(() => enterHoldPhase(), 800);
+        fadeTimer = window.setTimeout(() => enterHoldPhase(), 500);
       };
 
       const revealSentenceImmediately = () => {
@@ -1260,15 +1329,14 @@ export function initStoryExperience({
         if (isLastSentence && sigEl) {
           sigEl.classList.add("is-drawing");
           const sigTxt = sigEl.querySelector("#sig-stroke-text");
-          if (sigTxt) {
-            gsap.set(sigTxt, { strokeDashoffset: 0, fillOpacity: 1 });
-          }
+          if (sigTxt) gsap.set(sigTxt, { strokeDashoffset: 0, fillOpacity: 1 });
         }
         if (viEl) {
           viEl.style.transition = "none";
           viEl.classList.add("is-visible");
         }
-        updateHairlineProgress(currentIdx, 0.55);
+        // Reset hold window to keep clean reading pause after reveal tap
+        screenElapsedMs = Math.min(screenElapsedMs, typingTotalMs + 500);
         enterHoldPhase();
       };
 
@@ -1280,7 +1348,7 @@ export function initStoryExperience({
         return false;
       };
 
-      // Reveal 1 character every 110ms (ink spread blur -> sharp glow)
+      const stepMs = Math.max(48, Math.floor(typingTotalMs / Math.max(1, zhChars.length)));
       typeIv = window.setInterval(() => {
         if (!running) {
           clearInterval(typeIv);
@@ -1294,18 +1362,16 @@ export function initStoryExperience({
           zhEl?.appendChild(span);
           requestAnimationFrame(() => span.classList.add("is-shown"));
           zhIdx++;
-          updateHairlineProgress(currentIdx, 0.04 + 0.45 * (zhIdx / zhChars.length));
         }
         if (zhIdx >= zhChars.length) {
           clearInterval(typeIv);
           startViFade();
         }
-      }, 110);
+      }, stepMs);
 
       cleanupCurrentScreen = () => {
         clearInterval(typeIv);
         clearTimeout(fadeTimer);
-        if (holdRaf) cancelAnimationFrame(holdRaf);
       };
       return;
     }
@@ -1402,8 +1468,8 @@ export function initStoryExperience({
       const collageSet = [
         { id: "p14", cls: "sb-card-tl", rot: -7 },
         { id: "p11", cls: "sb-card-tr", rot: 6 },
-        { id: "p22", cls: "sb-card-bl", rot: -5 },
-        { id: "p07", cls: "sb-card-br", rot: 7 },
+        { id: "p27", cls: "sb-card-bl", rot: -5 },
+        { id: "p28", cls: "sb-card-br", rot: 7 },
         { id: "p16", cls: "sb-card-center", rot: -1.5 },
       ]
         .map((c) => ({ ...c, photo: getPhoto(c.id) }))
@@ -1650,23 +1716,31 @@ export function initStoryExperience({
   }
 
   let activeTransitionTl = null;
-  function goToScreen(idx) {
+  function goToScreen(idx, initialElapsedMs = 0) {
     if (idx < 0) idx = 0;
     if (idx >= STORY_SCREENS.length) idx = STORY_SCREENS.length - 1;
 
     const prevScr = STORY_SCREENS[currentIdx];
-    const shouldTransition = running && idx !== currentIdx && inSlot.firstChild;
+    const prevLayer = inSlot && inSlot.parentElement === viewportEl ? inSlot : null;
+    const shouldTransition = Boolean(running && idx !== currentIdx && prevLayer);
 
     clearAllTimers();
     activeTransitionTl?.kill();
 
-    if (shouldTransition && prevScr) {
-      outSlot.innerHTML = "";
-      while (inSlot.firstChild) outSlot.appendChild(inSlot.firstChild);
-    } else {
-      outSlot.innerHTML = "";
-      inSlot.innerHTML = "";
+    // Remove any older lingering layers so at most one outgoing & one incoming layer exist
+    if (viewportEl) {
+      Array.from(viewportEl.children).forEach((child) => {
+        if (!shouldTransition || child !== prevLayer) {
+          gsap.killTweensOf(child);
+          child.remove();
+        }
+      });
     }
+
+    // Create a pristine GPU layer for the incoming screen (prevents Chrome/SwiftShader clip-path caching)
+    inSlot = document.createElement("div");
+    inSlot.className = "cinema-slot cinema-in-slot";
+    viewportEl?.appendChild(inSlot);
 
     currentIdx = idx;
     const scr = STORY_SCREENS[idx];
@@ -1680,29 +1754,23 @@ export function initStoryExperience({
       audio.setDuckGain(1.0, 450);
     }
 
-    flashDayWhisper(scr.dayStart, scr.id === "climax_100");
+    flashDayWhisper(scr.dayStart, scr.id === "climax_100" || scr.id === "finale_save");
     screenDurationMs = scr.durationMs;
-    screenElapsedMs = 0;
+    screenElapsedMs = initialElapsedMs;
     lastFrameMs = performance.now();
-    updateHairlineProgress(idx, scr.kind === "letter_sentence" ? 0.04 : scr.durationMs === null ? 1 : 0.02);
+    updateHairlineProgress(idx, scr.durationMs === null ? 1 : 0.02);
 
     renderScreenContent(scr);
     syncAudioIcon();
 
-    if (shouldTransition && prevScr) {
+    if (shouldTransition && prevScr && prevLayer) {
       activeTransitionTl = playSceneTransition(prevScr.transitionOut || "soft_bloom", {
-        outSlot,
-        inSlot,
+        outLayer: prevLayer,
+        inLayer: inSlot,
         flashEl: flashFx,
         burnEl: burnFx,
-        inkTurbEl,
-        burnTurbEl,
-        heartClipTransformEl: heartClipXformEl,
         dustLayerEl: dustLayer,
         isLiteMode,
-      });
-      activeTransitionTl?.eventCallback("onComplete", () => {
-        outSlot.innerHTML = "";
       });
     }
 
@@ -1711,14 +1779,14 @@ export function initStoryExperience({
     }
   }
 
-  const nextScreen = () => goToScreen(currentIdx + 1);
-  const prevScreen = () => goToScreen(Math.max(0, currentIdx - 1));
+  const nextScreen = () => goToScreen(currentIdx + 1, 0);
+  const prevScreen = () => goToScreen(Math.max(0, currentIdx - 1), 0);
 
   function start(startIdx = 0) {
     running = true;
     highestDay = 1;
     atmosphere.start();
-    goToScreen(startIdx);
+    goToScreen(startIdx, 0);
   }
 
   function stop() {
@@ -1742,6 +1810,7 @@ export function initStoryExperience({
       running,
       currentIdx,
       totalScreens: STORY_SCREENS.length,
+      totalStoryDurationSec: TOTAL_STORY_TIMED_MS / 1000,
       screenId: STORY_SCREENS[currentIdx]?.id,
       highestDay,
       isLiteMode,

@@ -152,19 +152,23 @@ async function main() {
     assert.ok(chromeAudit.grainPresent && chromeAudit.leaksPresent === 2, "Cinema grain & light leaks must exist");
     assert.ok(chromeAudit.audioOpacity <= 0.45, `Speaker button opacity should be <= 0.45, got ${chromeAudit.audioOpacity}`);
 
+    const syncCheck = await page.evaluate(() => window.__STORY_APP__.getState().story);
+    assert.equal(syncCheck.totalStoryDurationSec, 100, `Story duration MUST equal 100s audio exact, got ${syncCheck.totalStoryDurationSec}`);
+
     const screenSchedule = [
-      { idx: 0, id: "day1", t1: 1200, t2: 3400, t3: 5800 },
-      { idx: 1, id: "sep_beach", t1: 500, t2: 2600, t3: 5400 },
-      { idx: 2, id: "sep_hug", t1: 500, t2: 2500, t3: 5000 },
-      { idx: 3, id: "oct_sunset", t1: 800, t2: 6500, t3: 12600 }, // spans p17 -> p18 -> lighthouse half heart
-      { idx: 4, id: "nov_photobooth", t1: 600, t2: 2600, t3: 5400 },
-      { idx: 5, id: "meal_video", t1: 600, t2: 2600, t3: 5000 },
-      { idx: 6, id: "tamsui_mountain", t1: 700, t2: 2900, t3: 6400 }, // mountain double-exp -> self-dev polaroid 11.28
-      { idx: 7, id: "climax_100", t1: 700, t2: 2700, t3: 5600 }, // flying swirl -> 100 shimmer -> parallax lanterns
-      { idx: 8, id: "letter_1", t1: 800, t2: 3000, t3: 5200 },
-      { idx: 14, id: "letter_7", t1: 800, t2: 4000, t3: 6500 }, // SVG 光達 signature!
-      { idx: 15, id: "love_you", t1: 550, t2: 2600, t3: 5200 }, // Heart iris -> 我愛你 calligraphy -> petals
-      { idx: 16, id: "finale_save", t1: 600, t2: 2200, t3: 4000 }, // Scrapbook collage + swaying cards
+      { idx: 0, id: "day1", t1: 750, t2: 2000, t3: 3700 },
+      { idx: 1, id: "sep_beach", t1: 450, t2: 1900, t3: 3800 },
+      { idx: 2, id: "sep_hug", t1: 450, t2: 1700, t3: 3300 },
+      { idx: 3, id: "oct_sunset", t1: 600, t2: 4600, t3: 9400 },
+      { idx: 4, id: "nov_photobooth", t1: 450, t2: 2000, t3: 3900 },
+      { idx: 5, id: "meal_video", t1: 450, t2: 1850, t3: 3600 },
+      { idx: 6, id: "tamsui_mountain", t1: 500, t2: 2100, t3: 4900 },
+      { idx: 7, id: "dec_moment", t1: 500, t2: 2200, t3: 5100 }, // p27 cherry blossom -> p28 playful close-up
+      { idx: 8, id: "climax_100", t1: 600, t2: 2500, t3: 5100 },
+      { idx: 9, id: "letter_1", t1: 450, t2: 1900, t3: 3300 },
+      { idx: 15, id: "letter_7", t1: 500, t2: 2300, t3: 4100 }, // SVG 光達 signature
+      { idx: 16, id: "love_you", t1: 550, t2: 2300, t3: 4600 },
+      { idx: 17, id: "finale_save", t1: 550, t2: 1900, t3: 3300 },
     ];
 
     const allTriples = [];
@@ -208,18 +212,29 @@ async function main() {
       allTriples.push([pStart, pMid, pEnd]);
     }
 
-    // Verify Letter 7 SVG signature + Finale dock + hands-free climax -> letter_1 auto transition
-    await page.evaluate(() => window.__STORY_APP__.goToScreen(7)); // climax_100
+    // Verify Letter 7 SVG signature + short single-read Letter 2 timing (~4.6s) + climax -> letter_1 auto advance
+    await page.evaluate(() => window.__STORY_APP__.goToScreen(8)); // climax_100
     await page.waitForFunction(() => window.__STORY_APP__.getState().story.screenId === "letter_1", null, {
       timeout: 9000,
     });
 
-    await page.evaluate(() => window.__STORY_APP__.goToScreen(14));
-    await wait(4400);
+    // Measure letter_1 hold phase (completes ~1.6s, auto advances ~4.8s, never 12s!)
+    const tL1Start = performance.now();
+    await page.waitForFunction(() => window.__STORY_APP__.getState().story.screenId === "letter_2", null, {
+      timeout: 7000,
+    });
+    const letter1TotalMs = Math.round(performance.now() - tL1Start);
+    console.log(`Letter 1 calibrated single-read duration: ${letter1TotalMs}ms (expected ~4800ms)`);
+    assert.ok(letter1TotalMs >= 4200 && letter1TotalMs <= 5600, `Letter 1 should run ~4.8s, took ${letter1TotalMs}ms`);
+
+    await page.evaluate(() => window.__STORY_APP__.goToScreen(15)); // letter_7
+    await page.waitForFunction(() => document.querySelector(".scr-letter-kinetic")?.dataset.letterPhase === "holding", null, {
+      timeout: 4500,
+    });
     const sigDraw = await page.locator("#sig-stroke-text").count();
     assert.equal(sigDraw, 1, "Letter 7 must render authentic SVG stroke signature 光達");
 
-    await page.evaluate(() => window.__STORY_APP__.goToScreen(16));
+    await page.evaluate(() => window.__STORY_APP__.goToScreen(17)); // finale_save
     await wait(600);
     const s7SigCount = await page.evaluate(() => document.querySelectorAll(".finale-actions-dock button").length);
     assert.ok(s7SigCount >= 4, "Finale must keep Save Poster, Replay, and 2 optional sheet buttons");
@@ -247,9 +262,9 @@ async function main() {
       mp4Path,
     ]);
 
-    // Build 3-frames/screen inspection sheets (6 rows x 3 cols each!)
-    await build3ColSheet(allTriples.slice(0, 6), path.join(OUTPUT_DIR, "qa_cinema_3frames_1.jpg"));
-    await build3ColSheet(allTriples.slice(6, 12), path.join(OUTPUT_DIR, "qa_cinema_3frames_2.jpg"));
+    // Build 3-frames/screen inspection sheets (7 rows + 6 rows x 3 cols!)
+    await build3ColSheet(allTriples.slice(0, 7), path.join(OUTPUT_DIR, "qa_cinema_3frames_1.jpg"));
+    await build3ColSheet(allTriples.slice(7, 13), path.join(OUTPUT_DIR, "qa_cinema_3frames_2.jpg"));
 
     // ===== 2. TEST 375x667 ?lite=1 =====
     console.log("2. Testing ?lite=1 and 375x667...");
@@ -260,7 +275,7 @@ async function main() {
     await wait(250);
     for (const ch of "0909") await p375.click(`.pin-key[data-digit="${ch}"]`);
     await wait(900);
-    for (const idx of [0, 3, 7, 14, 16]) {
+    for (const idx of [0, 3, 7, 8, 15, 17]) {
       await p375.evaluate((k) => window.__STORY_APP__.goToScreen(k), idx);
       await wait(450);
       const ov = await p375.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);

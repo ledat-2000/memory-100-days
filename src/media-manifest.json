@@ -80,7 +80,9 @@
         "p07",
         "p24",
         "p25",
-        "p26"
+        "p26",
+        "p27",
+        "p28"
       ],
       "featured": "p24"
     }
@@ -685,6 +687,54 @@
       "isHero": false,
       "hasBakedFrame": false,
       "faces": "Tay Mỹ Lan ghép nửa trái tim cùng Quang Đạt cạnh hải đăng đỏ"
+    },
+    {
+      "id": "p27",
+      "chapter": "ch5_best",
+      "date": "2026-12-14",
+      "displayDate": "2026.12.14",
+      "frameOffset": null,
+      "width": 1024,
+      "height": 647,
+      "thumbWidth": 400,
+      "thumbHeight": 253,
+      "orientation": "landscape",
+      "objectPosition": "52% 45%",
+      "fullSrc": "assets/full/p27.webp",
+      "thumbSrc": "assets/thumb/p27.webp",
+      "blurSrc": "assets/blur/p27.webp",
+      "originalSrc": "assets/original/p27.webp",
+      "fallbackJpg": null,
+      "moodColor": "#866669",
+      "fullBytes": 33748,
+      "thumbBytes": 8218,
+      "isHero": false,
+      "hasBakedFrame": false,
+      "faces": "Hai đứa mặc áo đen chụp trước màn hình hồng hoa anh đào, Mỹ Lan chống cằm chúm môi siêu cưng"
+    },
+    {
+      "id": "p28",
+      "chapter": "ch5_best",
+      "date": "2026-12-14",
+      "displayDate": "2026.12.14",
+      "frameOffset": null,
+      "width": 1024,
+      "height": 1024,
+      "thumbWidth": 400,
+      "thumbHeight": 400,
+      "orientation": "portrait",
+      "objectPosition": "50% 48%",
+      "fullSrc": "assets/full/p28.webp",
+      "thumbSrc": "assets/thumb/p28.webp",
+      "blurSrc": "assets/blur/p28.webp",
+      "originalSrc": "assets/original/p28.webp",
+      "fallbackJpg": null,
+      "moodColor": "#8d635c",
+      "fullBytes": 105414,
+      "thumbBytes": 13708,
+      "isHero": false,
+      "hasBakedFrame": false,
+      "faces": "Cận mặt Quang Đạt làm biểu cảm hài hước chu môi, Mỹ Lan tựa sau vai cười mỉm"
     }
   ],
   "video": {
@@ -707,7 +757,7 @@
     "mp3Bytes": 1000604
   },
   "stats": {
-    "photoCount": 25,
+    "photoCount": 27,
     "imagesMB": 1.91,
     "videoKB": 968,
     "audioTotalKB": 1978,
