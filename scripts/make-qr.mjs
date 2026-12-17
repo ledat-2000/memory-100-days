@@ -877,7 +877,7 @@ function wrapHtmlDocument(bodyHtml, extraStyle = "") {
   </html>`;
 }
 
-function buildA4PrintHtml(frontHtml, backHtml) {
+function buildA4PrintHtml(frontHtml, backHtml, { frontOnly = false } = {}) {
   // Exact 2x2 grid at native 600x900 card size on 1400x1976 canvas.
   // Printed with Playwright PDF scale = 90mm / 600px (= 0.56692913) onto A4 (210mm x 297mm -> 1400x1980 scaled):
   // - Each card prints at exactly 90mm x 135mm (2:3 ratio)
@@ -910,7 +910,10 @@ function buildA4PrintHtml(frontHtml, backHtml) {
   `;
   const frontSlots = Array.from({ length: 4 }, () => `<div class="a4-slot">${frontHtml}</div>`).join("");
   const backSlots = Array.from({ length: 4 }, () => `<div class="a4-slot">${backHtml}</div>`).join("");
-  return wrapHtmlDocument(`<main class="a4-page">${frontSlots}</main><main class="a4-page">${backSlots}</main>`, extraStyle);
+  const pages = frontOnly
+    ? `<main class="a4-page">${frontSlots}</main>`
+    : `<main class="a4-page">${frontSlots}</main><main class="a4-page">${backSlots}</main>`;
+  return wrapHtmlDocument(pages, extraStyle);
 }
 
 /** Deterministic noise generator for camera ISO grain stress check */
@@ -985,6 +988,7 @@ export async function generatePolaroidQrSuite(url = DEFAULT_URL) {
   const legacyPng = path.join(QR_OUT_DIR, "qr-love.png");
   const legacyPdf = path.join(QR_OUT_DIR, "qr-love.pdf");
   const a4Pdf = path.join(QR_OUT_DIR, "thiep-100-ngay-A4.pdf");
+  const a4FrontPdf = path.join(QR_OUT_DIR, "thiep-100-ngay-A4-mat-truoc.pdf");
   const storyPng = path.join(QR_OUT_DIR, "qr-love-story.png");
 
   const browser = await chromium.launch({
@@ -1045,13 +1049,23 @@ export async function generatePolaroidQrSuite(url = DEFAULT_URL) {
     });
     await ctxSinglePdf.close();
 
-    // 5. Vector PDF: A4 4-up 2-page printable sheet (thiep-100-ngay-A4.pdf)
+    // 5. Vector PDF: A4 4-up 2-page printable sheet (thiep-100-ngay-A4.pdf) + 1-page front-only (thiep-100-ngay-A4-mat-truoc.pdf)
     const ctxA4 = await browser.newContext({ viewport: { width: 1400, height: 1980 } });
     const pA4 = await ctxA4.newPage();
     await pA4.setContent(buildA4PrintHtml(frontHtml, backHtml), { waitUntil: "networkidle" });
     await waitForFontsAndImages(pA4);
     await pA4.pdf({
       path: a4Pdf,
+      format: "A4",
+      scale: 0.5669,
+      preferCSSPageSize: false,
+      printBackground: true,
+      margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+    await pA4.setContent(buildA4PrintHtml(frontHtml, backHtml, { frontOnly: true }), { waitUntil: "networkidle" });
+    await waitForFontsAndImages(pA4);
+    await pA4.pdf({
+      path: a4FrontPdf,
       format: "A4",
       scale: 0.5669,
       preferCSSPageSize: false,
@@ -1094,6 +1108,7 @@ export async function generatePolaroidQrSuite(url = DEFAULT_URL) {
       backPng: back10x15Png,
       backJpg: back10x15Jpg,
       a4Pdf,
+      a4FrontPdf,
       singlePdf: legacyPdf,
       legacyPng,
       storyPng,
