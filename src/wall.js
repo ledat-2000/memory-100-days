@@ -53,7 +53,7 @@ export function initMemoryWall(
     <div class="wall-header">
       <div class="wall-title-group">
         <span class="chapter-tag">DIGITAL PHOTO FRAME · KHUNG ẢNH KỸ THUẬT SỐ</span>
-        <h2 class="chapter-title-zh">二十五張瞬間 · 記憶星河</h2>
+        <h2 class="chapter-title-zh">瞬間星河 · 記憶典藏</h2>
         <p class="chapter-title-vi">Khung Ảnh 3D Tự Động · Lời Nhắn Song Ngữ</p>
       </div>
       <div class="wall-controls-row">

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "totalPhotos": 27,
+    "totalPhotos": 33,
     "heroPhotoId": "p16",
     "heroAlternatives": [
       "p23",
@@ -101,7 +101,13 @@
         "p25",
         "p26",
         "p27",
-        "p28"
+        "p28",
+        "p29",
+        "p30",
+        "p31",
+        "p32",
+        "p33",
+        "p34"
       ],
       "featured": "p24"
     }
@@ -439,6 +445,78 @@
       "orientation": "portrait",
       "objectPosition": "50% 48%",
       "faces": "Cận mặt Quang Đạt làm biểu cảm hài hước chu môi, Mỹ Lan tựa sau vai cười mỉm"
+    },
+    {
+      "id": "p29",
+      "file": "p29.webp",
+      "chapter": "ch5_best",
+      "date": "2026-12-16",
+      "displayDate": "2026.12.16",
+      "width": 1024,
+      "height": 565,
+      "orientation": "landscape",
+      "objectPosition": "52% 44%",
+      "faces": "Nắm tay mỉm cười tạo dáng V trước dãy nhà sắc màu Cảng Chính Tân Cơ Long"
+    },
+    {
+      "id": "p30",
+      "file": "p30.webp",
+      "chapter": "ch5_best",
+      "date": "2026-12-16",
+      "displayDate": "2026.12.16",
+      "width": 550,
+      "height": 1024,
+      "orientation": "portrait",
+      "objectPosition": "50% 42%",
+      "faces": "Nắng chiều dịu ấm sau vai em giơ tay V rạng rỡ tại bến cảng"
+    },
+    {
+      "id": "p31",
+      "file": "p31.webp",
+      "chapter": "ch5_best",
+      "date": "2026-12-16",
+      "displayDate": "2026.12.16",
+      "width": 576,
+      "height": 1024,
+      "orientation": "portrait",
+      "objectPosition": "50% 42%",
+      "faces": "Nghiêng đầu tựa sát vai nhau và khẽ chạm má cười tinh nghịch"
+    },
+    {
+      "id": "p32",
+      "file": "p32.webp",
+      "chapter": "ch5_best",
+      "date": "2026-12-16",
+      "displayDate": "2026.12.16",
+      "width": 1024,
+      "height": 576,
+      "orientation": "landscape",
+      "objectPosition": "54% 44%",
+      "faces": "Xoay thẳng góc bến cảng, cả hai áp má cùng tạo dáng chữ L nhí nhảnh"
+    },
+    {
+      "id": "p33",
+      "file": "p33.webp",
+      "chapter": "ch5_best",
+      "date": "2026-12-16",
+      "displayDate": "2026.12.16",
+      "width": 576,
+      "height": 1024,
+      "orientation": "portrait",
+      "objectPosition": "50% 40%",
+      "faces": "Em nựng hai má khiến anh làm mặt ngơ siêu tếu nơi bờ kè cảng"
+    },
+    {
+      "id": "p34",
+      "file": "p34.webp",
+      "chapter": "ch5_best",
+      "date": "2026-12-16",
+      "displayDate": "2026.12.16",
+      "width": 598,
+      "height": 1024,
+      "orientation": "portrait",
+      "objectPosition": "50% 46%",
+      "faces": "Bắt trend filter râu quai nón & kính râm cười nghiêng ngả bên nhau"
     }
   ]
 }

@@ -245,6 +245,22 @@ export function playSceneTransition(
       },
       0.04
     ).to(outLayer, { opacity: 0.2, duration: 0.62 }, 0.1);
+  } else if (kind === "prism_flip") {
+    // 8. Coastal sunlight prism flash & diagonal glass sweep into Keelung Harbor
+    if (flashEl) {
+      tl.fromTo(
+        flashEl,
+        { opacity: 0, background: "linear-gradient(115deg, rgba(168,236,255,0.75), rgba(255,220,164,0.82))" },
+        { opacity: 0.58, duration: 0.2, ease: "power2.in" },
+        0
+      ).to(flashEl, { opacity: 0, duration: 0.45, ease: "sine.out" }, 0.2);
+    }
+    gsap.set(inLayer, { opacity: 0, scale: 1.08, xPercent: 8, rotation: 1.5 });
+    tl.to(outLayer, { opacity: 0, scale: 0.94, xPercent: -8, duration: 0.52, ease: "power2.inOut" }, 0).to(
+      inLayer,
+      { opacity: 1, scale: 1, xPercent: 0, rotation: 0, duration: 0.62, ease: "power3.out" },
+      0.12
+    );
   } else if (kind === "dive_sky") {
     // 8. Camera dives straight forward into night sky
     gsap.set(inLayer, { opacity: 0, scale: 0.88 });

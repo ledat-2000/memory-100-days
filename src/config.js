@@ -78,6 +78,12 @@ export const PHOTO_COPY = {
   p26: { titleVi: "Trăm cảnh sắc đi qua, ánh nhìn em vẫn chỉ dừng ở anh", titleZh: "世間風景千般，眼中惟有你" },
   p27: { titleVi: "Dưới sắc hồng dịu, má tựa gần nhau thêm một chút", titleZh: "櫻粉暮色裡的小確幸" },
   p28: { titleVi: "Ngày thứ 96 vẫn ngốc nghếch cười bên nhau như lần đầu", titleZh: "愛是陪你一起搞怪到天亮" },
+  p29: { titleVi: "Trước dãy nhà sắc màu Cảng Chính Tân, nụ cười rạng ngời bên nhau", titleZh: "正濱漁港彩屋前的微笑時刻" },
+  p30: { titleVi: "Nắng ấm khẽ vương vai em, bình yên tựa ngay phía sau", titleZh: "暖陽微風裡靠在我身後的妳" },
+  p31: { titleVi: "Khẽ chạm má cười tinh nghịch giữa gió biển se lạnh", titleZh: "海風微涼，指尖輕點臉龐的淘氣" },
+  p32: { titleVi: "Tựa lan can bến cảng, chẳng cần cầu kỳ vẫn trọn niềm vui", titleZh: "港邊欄杆旁最無憂的我們" },
+  p33: { titleVi: "Bị em nựng hai má làm mặt ngơ ngác mà tim lại mềm đi", titleZh: "被你捏臉搞怪卻甜進心底" },
+  p34: { titleVi: "Đeo kính râm râu giả cười hết cỡ — cứ ngốc nghếch thế bên nhau nhé", titleZh: "搞怪特效下的開懷大笑" },
 };
 
 export const CHAPTER_NARRATIVES = {
@@ -174,4 +180,12 @@ export const VIDEO_CLIP = {
   frameDay: mediaManifest.video?.date ? getTaipeiDayNumber(mediaManifest.video.date) : 71,
   titleVi: "Áo đôi xám bên nhau (Video kỷ niệm)",
   titleZh: "一起吃飯的日常 · 2026.11.19",
+};
+
+export const VIDEO_CLIP_TWO = {
+  ...mediaManifest.videoTwo,
+  poster: mediaManifest.videoTwo?.posterWebp || mediaManifest.videoTwo?.posterJpg || "assets/v02_poster.webp",
+  frameDay: mediaManifest.videoTwo?.date ? getTaipeiDayNumber(mediaManifest.videoTwo.date) : 98,
+  titleVi: "Ngọt ngào ly kem mát sau bữa ăn",
+  titleZh: "飯後一杯甜蜜霜淇淋",
 };

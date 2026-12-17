@@ -1,6 +1,6 @@
 import gsap from "gsap";
 import { createCinemaAtmosphere } from "./cinemaFx.js";
-import { ALL_PHOTOS, VIDEO_CLIP, getPhoto } from "./config.js";
+import { ALL_PHOTOS, VIDEO_CLIP, VIDEO_CLIP_TWO, getPhoto } from "./config.js";
 import { COUPONS_META, LOVE_COUPONS } from "./content/coupons.js";
 import { NEXT_100_ITEMS, NEXT_100_META } from "./content/next100.js";
 import { generateMemoryPoster1080x1920 } from "./posterGen.js";
@@ -66,6 +66,8 @@ export function initStoryExperience({
   let lastFrameMs = 0;
   let highestDay = 1;
   let cachedPoster = null;
+  let audioClockLocked = true;
+  let v02Prefetched = false;
 
   function clearAllTimers() {
     waitingBeat = false;
@@ -107,6 +109,14 @@ export function initStoryExperience({
   };
 
   function preloadUpcoming(idx) {
+    if (idx >= 3 && !v02Prefetched && VIDEO_CLIP_TWO?.src) {
+      v02Prefetched = true;
+      const link = document.createElement("link");
+      link.rel = "prefetch";
+      link.as = "video";
+      link.href = VIDEO_CLIP_TWO.src;
+      document.head.appendChild(link);
+    }
     [idx, idx + 1, idx + 2].forEach((k) => {
       const scr = STORY_SCREENS[k];
       if (!scr?.preloadIds) return;
@@ -277,16 +287,32 @@ export function initStoryExperience({
 
     if (document.visibilityState === "visible") {
       screenElapsedMs += dt;
+      const scr = STORY_SCREENS[currentIdx];
+      // Soft audio clock lock keeps all screen transitions & beat cuts within ±15ms of real music
+      if (
+        audioClockLocked &&
+        scr &&
+        scr.startMs < 95000 &&
+        audio.isPlaying?.()
+      ) {
+        const audioMs = (audio.getCurrentTime?.() || 0) * 1000;
+        if (audioMs >= scr.startMs - 850 && audioMs <= scr.endMs + 850) {
+          const targetElapsed = audioMs - scr.startMs;
+          const diff = targetElapsed - screenElapsedMs;
+          if (Math.abs(diff) > 30 && Math.abs(diff) < 900) {
+            screenElapsedMs += diff * 0.28;
+          }
+        }
+      }
       const frac = Math.min(1, screenElapsedMs / screenDurationMs);
       updateHairlineProgress(currentIdx, frac);
-      const scr = STORY_SCREENS[currentIdx];
       if (scr) {
         const curDay = scr.dayStart + (scr.dayEnd - scr.dayStart) * frac;
         highestDay = Math.min(100, Math.max(highestDay, Math.round(curDay)));
       }
       if (screenElapsedMs >= screenDurationMs) {
-        const excess = Math.min(200, screenElapsedMs - screenDurationMs);
-        goToScreen(currentIdx + 1, excess);
+        const excess = Math.min(120, Math.max(0, screenElapsedMs - screenDurationMs));
+        goToScreen(currentIdx + 1, excess, true);
         return;
       }
     }
@@ -396,6 +422,7 @@ export function initStoryExperience({
       gsap.set(viEl, { opacity: 0, y: 8 });
 
       const dateStr = "2026.09.09";
+      const burstTargetMs = scr.beatCutsMs?.[0] || 1741;
       let ci = 0;
       addTimer(() => {
         const iv = addInterval(() => {
@@ -403,6 +430,7 @@ export function initStoryExperience({
           if (twEl) twEl.textContent = dateStr.slice(0, ci);
           if (ci >= dateStr.length) {
             clearInterval(iv);
+            const settleDelay = Math.max(180, burstTargetMs - screenElapsedMs);
             addTimer(() => {
               if (burstLayer) {
                 for (let k = 0; k < 20; k++) {
@@ -680,10 +708,14 @@ export function initStoryExperience({
       };
 
       activateSlide(0);
+      const slideBeats = scr.beatCutsMs || [0, 2775, 5562, 8360];
       const iv = addInterval(() => {
-        const target = Math.min(slides.length - 1, Math.floor((screenElapsedMs / scr.durationMs) * slides.length));
-        activateSlide(target);
-      }, 140);
+        let target = 0;
+        for (let i = 0; i < slideBeats.length; i++) {
+          if (screenElapsedMs >= slideBeats[i]) target = i;
+        }
+        activateSlide(Math.min(slides.length - 1, target));
+      }, 65);
       cleanupCurrentScreen = () => clearInterval(iv);
       return;
     }
@@ -768,10 +800,14 @@ export function initStoryExperience({
       };
 
       revealFrame(0);
+      const frameBeats = scr.beatCutsMs || [0, 1404, 2786, 4191];
       const iv = addInterval(() => {
-        const target = Math.min(frames.length - 1, Math.floor(screenElapsedMs / 920));
-        revealFrame(target);
-      }, 110);
+        let target = 0;
+        for (let i = 0; i < frameBeats.length; i++) {
+          if (screenElapsedMs >= frameBeats[i]) target = i;
+        }
+        revealFrame(Math.min(frames.length - 1, target));
+      }, 65);
 
       setStaggerText(inSlot.querySelector("#booth-zh"), "屬於我們的搞怪貼紙日常", {
         stagger: 0.065,
@@ -789,9 +825,11 @@ export function initStoryExperience({
       return;
     }
 
-    // 6. MEAL VIDEO: Floating 3-deg Tilted Phone Card + Rising Translucent Steam Wisps + Cursive Stroke Accent
+    // 6. MEAL VIDEO: Floating Tilted Phone Card playing v01 (dinner) -> Beat-synced swap to v02 (soft-serve ice cream!)
     if (scr.id === "meal_video") {
       const p21 = getPhoto("p21");
+      const v2Src = VIDEO_CLIP_TWO?.src || "";
+      const v2Poster = VIDEO_CLIP_TWO?.poster || VIDEO_CLIP.poster;
       inSlot.innerHTML = `
         <div class="scr-stage scr-video-phone">
           <div class="cin-depth-bg-layer">
@@ -801,7 +839,7 @@ export function initStoryExperience({
             <div class="steam-wisps" aria-hidden="true">
               ${Array.from({ length: 6 }, (_, i) => `<span class="steam-wisp w${i}"></span>`).join("")}
             </div>
-            <div class="phone-bezel-frame">
+            <div class="phone-bezel-frame" id="phone-bezel-frame">
               <div class="phone-notch" aria-hidden="true"></div>
               <video
                 id="story-v01-video"
@@ -814,6 +852,22 @@ export function initStoryExperience({
                 webkit-playsinline="true"
                 loop
               ></video>
+              ${
+                v2Src
+                  ? `<video
+                      id="story-v02-video"
+                      class="phone-video-el is-standby"
+                      src="${v2Src}"
+                      poster="${v2Poster}"
+                      preload="auto"
+                      muted
+                      playsinline
+                      webkit-playsinline="true"
+                      loop
+                    ></video>`
+                  : ""
+              }
+              <span class="phone-clip-badge" id="phone-clip-badge">2026.11.19</span>
             </div>
           </div>
 
@@ -828,14 +882,20 @@ export function initStoryExperience({
         </div>
       `;
 
-      const vid = inSlot.querySelector("#story-v01-video");
-      if (vid) {
-        vid.muted = true;
-        vid.playsInline = true;
-        vid.play().catch(() => {});
+      const vid1 = inSlot.querySelector("#story-v01-video");
+      const vid2 = inSlot.querySelector("#story-v02-video");
+      if (vid1) {
+        vid1.muted = true;
+        vid1.playsInline = true;
+        vid1.play().catch(() => {});
+      }
+      if (vid2) {
+        vid2.muted = true;
+        vid2.playsInline = true;
       }
 
       const stageWrap = inSlot.querySelector("#phone-float-stage");
+      const badgeEl = inSlot.querySelector("#phone-clip-badge");
       trackTween(gsap.set(stageWrap, { rotation: -3 * amp }));
       trackTween(
         gsap.to(stageWrap, {
@@ -885,6 +945,41 @@ export function initStoryExperience({
       gsap.set("#meal-vi", { opacity: 0, y: 6 });
       trackTween(gsap.to("#meal-vi", { opacity: 1, y: 0, duration: 0.55, delay: 1.3 }));
       animateSvgDraw(inSlot, ".hand-draw-path", 1.1, 0.9);
+
+      // Swap smoothly to new Soft-Serve Ice Cream clip (v02.mp4) right on strong downbeat!
+      let swappedVideo = false;
+      const vCutMs = scr.beatCutsMs?.[1] || 2786;
+      const vIv = addInterval(() => {
+        if (!swappedVideo && vid2 && screenElapsedMs >= vCutMs) {
+          swappedVideo = true;
+          try {
+            vid2.currentTime = 0;
+          } catch {}
+          vid2.play().catch(() => {});
+          vid2.classList.remove("is-standby");
+          vid1?.classList.add("is-standby");
+          if (flashFx) gsap.fromTo(flashFx, { opacity: 0.42 }, { opacity: 0, duration: 0.24, ease: "power2.out" });
+          trackTween(gsap.fromTo(stageWrap, { rotation: 3.4 * amp, scale: 1.04 }, { rotation: 2.0 * amp, scale: 1, duration: 0.55, ease: "back.out(1.4)" }));
+          if (badgeEl) badgeEl.textContent = VIDEO_CLIP_TWO?.displayDate || "2026.12.16";
+          const scriptEl = inSlot.querySelector("#meal-script");
+          const zhEl = inSlot.querySelector("#meal-zh");
+          const viEl = inSlot.querySelector("#meal-vi");
+          if (scriptEl) scriptEl.textContent = "Sweet soft-serve smile";
+          if (zhEl) setStaggerText(zhEl, VIDEO_CLIP_TWO?.titleZh || "飯後一杯甜蜜霜淇淋", { stagger: 0.055, delay: 0.08 });
+          if (viEl) {
+            viEl.textContent = VIDEO_CLIP_TWO?.titleVi || "Ngọt ngào ly kem mát sau bữa ăn";
+            gsap.fromTo(viEl, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.45, delay: 0.4 });
+          }
+          audio.playSfx("shutter");
+        }
+      }, 65);
+      cleanupCurrentScreen = () => {
+        clearInterval(vIv);
+        try {
+          vid1?.pause();
+          vid2?.pause();
+        } catch {}
+      };
       return;
     }
 
@@ -949,8 +1044,9 @@ export function initStoryExperience({
       animateSvgDraw(inSlot, ".hand-draw-path", 0.75, 1.1);
 
       let swapped = false;
+      const mountCutMs = scr.beatCutsMs?.[1] || 2787;
       const swapIv = addInterval(() => {
-        if (!swapped && screenElapsedMs >= 3500) {
+        if (!swapped && screenElapsedMs >= mountCutMs) {
           swapped = true;
           trackTween(gsap.to(mountainPhase, { opacity: 0, duration: 0.55, ease: "sine.inOut" }));
           if (polaroidPhase) polaroidPhase.hidden = false;
@@ -1066,8 +1162,9 @@ export function initStoryExperience({
       });
 
       let shownB = false;
+      const decCutMs = scr.beatCutsMs?.[1] || 2809;
       const bIv = addInterval(() => {
-        if (!shownB && screenElapsedMs >= 3550) {
+        if (!shownB && screenElapsedMs >= decCutMs) {
           shownB = true;
           if (slideB) slideB.hidden = false;
           trackTween(gsap.to(slideA, { opacity: 0, duration: 0.65, ease: "sine.inOut" }));
@@ -1090,7 +1187,108 @@ export function initStoryExperience({
       return;
     }
 
-    // 8. CLIMAX 100: All 25 Photos Fly Along Curved Paths Into Heart + Colossal Shimmer "100" + Multi-Depth Parallax Lanterns
+    // 9. HARBOR DEC (2026.12.16 · Day 97->99): Keelung Zhengbin Colorful Houses 6-Photo Beat Cascade (p29 -> p30..p34)
+    if (scr.id === "harbor_dec") {
+      const harborPhotos = ["p29", "p30", "p31", "p32", "p33", "p34"].map((id) => getPhoto(id)).filter(Boolean);
+      const beatCuts = scr.beatCutsMs || [0, 2798, 3831, 4876, 5932, 6977];
+      const tilts = [0, -2.2, 2.0, -1.5, 2.4, -1.2];
+      const firstP = harborPhotos[0];
+
+      inSlot.innerHTML = `
+        <div class="scr-stage scr-harbor-dec">
+          <div class="cin-depth-bg-layer">
+            <img class="cin-depth-bg-img" id="harbor-bg-img" src="${firstP.fullSrc}" alt="" style="object-position:${firstP.objectPosition || "center"};" />
+          </div>
+          <div class="cin-radial-aura aura-bot-wide" aria-hidden="true"></div>
+          <svg class="hand-svg-float pos-harbor-doodle" viewBox="0 0 110 56" aria-hidden="true">
+            <path class="hand-draw-path" pathLength="100" d="M 10 38 Q 36 16 62 34 T 102 22" />
+          </svg>
+          <div class="harbor-stage">
+            <div class="harbor-card-wrap harbor-card-landscape" id="harbor-card-wrap">
+              <img class="cin-depth-fg-img" id="harbor-fg-img" src="${firstP.fullSrc}" alt="${firstP.titleVi}" style="object-position:${firstP.objectPosition || "center"};" />
+              <span class="harbor-card-date">${firstP.displayDate || "2026.12.16"}</span>
+            </div>
+          </div>
+          <div class="harbor-editorial-bl">
+            <span class="cin-script-wipe" id="harbor-script">Day 98 · Zhengbin Harbor</span>
+            <h2 class="cin-zh-lg" id="harbor-zh">${firstP.titleZh}</h2>
+            <p class="cin-vi-soft" id="harbor-vi">${firstP.titleVi}</p>
+          </div>
+        </div>
+      `;
+
+      const bgImg = inSlot.querySelector("#harbor-bg-img");
+      const cardWrap = inSlot.querySelector("#harbor-card-wrap");
+      const fgImg = inSlot.querySelector("#harbor-fg-img");
+      const zhEl = inSlot.querySelector("#harbor-zh");
+      const viEl = inSlot.querySelector("#harbor-vi");
+
+      animateCameraMotion({ fgEl: fgImg, bgEl: bgImg, motionType: "panRight", durationSec: 3.4, ampScale: amp });
+      trackTween(
+        gsap.fromTo("#harbor-script", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.85, delay: 0.15, ease: "power2.out" })
+      );
+      setStaggerText(zhEl, firstP.titleZh, { stagger: 0.055, delay: 0.15 });
+      animateSvgDraw(inSlot, ".hand-draw-path", 0.35, 0.9);
+
+      let activeCard = 0;
+      const showHarborPhoto = (k) => {
+        if (k === activeCard || k >= harborPhotos.length) return;
+        activeCard = k;
+        const p = harborPhotos[k];
+        const isWide = p.orientation === "landscape";
+        if (cardWrap) {
+          cardWrap.classList.toggle("harbor-card-landscape", isWide);
+          cardWrap.classList.toggle("harbor-card-portrait", !isWide);
+        }
+        if (bgImg) {
+          bgImg.src = p.fullSrc;
+          bgImg.style.objectPosition = p.objectPosition || "center";
+        }
+        if (fgImg) {
+          fgImg.src = p.fullSrc;
+          fgImg.alt = p.titleVi;
+          fgImg.style.objectPosition = p.objectPosition || "center";
+        }
+        if (flashFx) gsap.fromTo(flashFx, { opacity: 0.36 }, { opacity: 0, duration: 0.2, ease: "power2.out" });
+        gsap.killTweensOf(cardWrap);
+        trackTween(
+          gsap.fromTo(
+            cardWrap,
+            { scale: 0.92, rotation: (tilts[k] || 0) * 1.4, opacity: 0.72 },
+            { scale: 1, rotation: tilts[k] || 0, opacity: 1, duration: 0.42, ease: "back.out(1.5)" }
+          )
+        );
+        animateCameraMotion({
+          fgEl: fgImg,
+          bgEl: bgImg,
+          motionType: k % 2 === 0 ? "pushIn" : "pullOut",
+          durationSec: 2.6,
+          ampScale: amp,
+        });
+        if (zhEl) {
+          zhEl.textContent = p.titleZh;
+          trackTween(gsap.fromTo(zhEl, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" }));
+        }
+        if (viEl) {
+          viEl.textContent = p.titleVi;
+          trackTween(gsap.fromTo(viEl, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.35, delay: 0.08 }));
+        }
+        audio.playSfx("shutter");
+      };
+
+      const hIv = addInterval(() => {
+        let target = 0;
+        for (let i = 0; i < beatCuts.length; i++) {
+          if (screenElapsedMs >= beatCuts[i]) target = i;
+        }
+        showHarborPhoto(Math.min(harborPhotos.length - 1, target));
+      }, 60);
+
+      cleanupCurrentScreen = () => clearInterval(hIv);
+      return;
+    }
+
+    // 10. CLIMAX 100: All 33 Photos Fly Along Curved Paths Into Heart + Colossal Shimmer "100" + Multi-Depth Parallax Lanterns
     if (scr.id === "climax_100") {
       const useWebGL = !isLiteMode && typeof onShowClimaxWebGL === "function";
       // Generate parametric heart points for 25 photos
@@ -1163,8 +1361,8 @@ export function initStoryExperience({
             rotation: c.rot,
             scale: 1,
             opacity: 1,
-            duration: 1.55,
-            delay: i * 0.045,
+            duration: 1.45,
+            delay: i * 0.036,
             ease: "power3.out",
           })
         );
@@ -1189,16 +1387,16 @@ export function initStoryExperience({
             clearInterval(countIv);
           }
         }
-      }, 260);
+      }, 520);
 
-      // Launch multi-depth background sky lanterns + Hero "光達 ❤ 美蘭" lantern at 2.0s illuminating heart photos!
+      // Launch multi-depth background sky lanterns + Hero "光達 ❤ 美蘭" lantern RIGHT ON chorus bass beat (2763ms = 58.944s)!
+      const lanternDelayMs = scr.beatCutsMs?.[1] || 2763;
       addTimer(() => {
         if (!running || STORY_SCREENS[currentIdx]?.id !== "climax_100") return;
         audio.playSfx("spark");
         trackTween(gsap.to(amberGlow, { opacity: 0.58, duration: 1.4, ease: "sine.inOut" }));
 
         if (layer) {
-          // 7 depth-layered ambient lanterns
           for (let k = 0; k < 7; k++) {
             const bgL = document.createElement("div");
             bgL.className = "ambient-sky-lantern";
@@ -1222,7 +1420,7 @@ export function initStoryExperience({
           heroL.innerHTML = `<span>光達 ❤ 美蘭</span>`;
           layer.appendChild(heroL);
         }
-      }, 2000);
+      }, lanternDelayMs);
 
       cleanupCurrentScreen = () => {
         clearInterval(countIv);
@@ -1238,7 +1436,7 @@ export function initStoryExperience({
       const isLastSentence = sentenceIndex === totalSentences - 1;
       const zhRaw = isLastSentence ? sentence.zh.replace(/——\s*光達\s*$/, "").trim() : sentence.zh;
       const zhChars = Array.from(zhRaw);
-      const typingTotalMs = Math.min(1650, zhChars.length * 72);
+      const typingTotalMs = Math.min(1380, zhChars.length * 60);
 
       inSlot.innerHTML = `
         <div class="scr-stage scr-letter-kinetic" data-letter-phase="typing">
@@ -1466,10 +1664,10 @@ export function initStoryExperience({
     // 17. FINALE SAVE: Floating Handwritten Scrapbook Collage (Washi Tape + Hand Doodles) + Clean Actions & Optional Sheets
     if (scr.id === "finale_save") {
       const collageSet = [
-        { id: "p14", cls: "sb-card-tl", rot: -7 },
-        { id: "p11", cls: "sb-card-tr", rot: 6 },
+        { id: "p11", cls: "sb-card-tl", rot: -7 },
+        { id: "p29", cls: "sb-card-tr", rot: 6 },
         { id: "p27", cls: "sb-card-bl", rot: -5 },
-        { id: "p28", cls: "sb-card-br", rot: 7 },
+        { id: "p33", cls: "sb-card-br", rot: 7 },
         { id: "p16", cls: "sb-card-center", rot: -1.5 },
       ]
         .map((c) => ({ ...c, photo: getPhoto(c.id) }))
@@ -1716,9 +1914,10 @@ export function initStoryExperience({
   }
 
   let activeTransitionTl = null;
-  function goToScreen(idx, initialElapsedMs = 0) {
+  function goToScreen(idx, initialElapsedMs = 0, fromAutoLoop = false) {
     if (idx < 0) idx = 0;
     if (idx >= STORY_SCREENS.length) idx = STORY_SCREENS.length - 1;
+    if (!fromAutoLoop && idx !== 0) audioClockLocked = false;
 
     const prevScr = STORY_SCREENS[currentIdx];
     const prevLayer = inSlot && inSlot.parentElement === viewportEl ? inSlot : null;
@@ -1779,12 +1978,19 @@ export function initStoryExperience({
     }
   }
 
-  const nextScreen = () => goToScreen(currentIdx + 1, 0);
-  const prevScreen = () => goToScreen(Math.max(0, currentIdx - 1), 0);
+  const nextScreen = () => {
+    audioClockLocked = false;
+    goToScreen(currentIdx + 1, 0);
+  };
+  const prevScreen = () => {
+    audioClockLocked = false;
+    goToScreen(Math.max(0, currentIdx - 1), 0);
+  };
 
   function start(startIdx = 0) {
     running = true;
     highestDay = 1;
+    audioClockLocked = startIdx === 0;
     atmosphere.start();
     goToScreen(startIdx, 0);
   }

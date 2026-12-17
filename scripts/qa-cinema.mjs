@@ -156,19 +156,20 @@ async function main() {
     assert.equal(syncCheck.totalStoryDurationSec, 100, `Story duration MUST equal 100s audio exact, got ${syncCheck.totalStoryDurationSec}`);
 
     const screenSchedule = [
-      { idx: 0, id: "day1", t1: 750, t2: 2000, t3: 3700 },
-      { idx: 1, id: "sep_beach", t1: 450, t2: 1900, t3: 3800 },
-      { idx: 2, id: "sep_hug", t1: 450, t2: 1700, t3: 3300 },
-      { idx: 3, id: "oct_sunset", t1: 600, t2: 4600, t3: 9400 },
-      { idx: 4, id: "nov_photobooth", t1: 450, t2: 2000, t3: 3900 },
-      { idx: 5, id: "meal_video", t1: 450, t2: 1850, t3: 3600 },
-      { idx: 6, id: "tamsui_mountain", t1: 500, t2: 2100, t3: 4900 },
-      { idx: 7, id: "dec_moment", t1: 500, t2: 2200, t3: 5100 }, // p27 cherry blossom -> p28 playful close-up
-      { idx: 8, id: "climax_100", t1: 600, t2: 2500, t3: 5100 },
-      { idx: 9, id: "letter_1", t1: 450, t2: 1900, t3: 3300 },
-      { idx: 15, id: "letter_7", t1: 500, t2: 2300, t3: 4100 }, // SVG 光達 signature
-      { idx: 16, id: "love_you", t1: 550, t2: 2300, t3: 4600 },
-      { idx: 17, id: "finale_save", t1: 550, t2: 1900, t3: 3300 },
+      { idx: 0, id: "day1", t1: 750, t2: 2050, t3: 4100 },
+      { idx: 1, id: "sep_beach", t1: 350, t2: 1450, t3: 2700 },
+      { idx: 2, id: "sep_hug", t1: 350, t2: 1450, t3: 2700 },
+      { idx: 3, id: "oct_sunset", t1: 550, t2: 4300, t3: 8900 },
+      { idx: 4, id: "nov_photobooth", t1: 400, t2: 1850, t3: 4350 },
+      { idx: 5, id: "meal_video", t1: 500, t2: 2000, t3: 3800 }, // t1/t2: v01 dinner -> t3: v02 soft-serve ice cream!
+      { idx: 6, id: "tamsui_mountain", t1: 450, t2: 1900, t3: 3900 },
+      { idx: 7, id: "dec_moment", t1: 450, t2: 1900, t3: 3900 }, // p27 -> p28
+      { idx: 8, id: "harbor_dec", t1: 500, t2: 3900, t3: 6400 }, // p29 rainbow harbor -> p30..p34 beat cascade!
+      { idx: 9, id: "climax_100", t1: 550, t2: 2200, t3: 4800 }, // 33 photos heart + 100 + lanterns
+      { idx: 10, id: "letter_1", t1: 350, t2: 1650, t3: 2900 },
+      { idx: 16, id: "letter_7", t1: 400, t2: 2000, t3: 3900 }, // SVG 光達 signature
+      { idx: 17, id: "love_you", t1: 450, t2: 1950, t3: 3400 },
+      { idx: 18, id: "finale_save", t1: 500, t2: 1750, t3: 3000 },
     ];
 
     const allTriples = [];
@@ -194,6 +195,14 @@ async function main() {
       await wait(cfg.t3 - cfg.t2);
       await page.screenshot({ path: pEnd });
 
+      if (cfg.id === "meal_video") {
+        const v2Active = await page.evaluate(() => {
+          const v2 = document.getElementById("story-v02-video");
+          return Boolean(v2 && !v2.classList.contains("is-standby"));
+        });
+        assert.ok(v2Active, "meal_video must swap seamlessly onto v02 ice-cream clip after downbeat");
+      }
+
       // Assert caption elements have transparent background (no news boxes!)
       const hasBoxBg = await page.evaluate(() => {
         const els = document.querySelectorAll(".cin-zh-lg, .cin-zh-mag, .cin-zh-vertical, .kletter-zh-slow, .love-you-vi");
@@ -212,29 +221,29 @@ async function main() {
       allTriples.push([pStart, pMid, pEnd]);
     }
 
-    // Verify Letter 7 SVG signature + short single-read Letter 2 timing (~4.6s) + climax -> letter_1 auto advance
-    await page.evaluate(() => window.__STORY_APP__.goToScreen(8)); // climax_100
+    // Verify Letter 7 SVG signature + short single-read Letter 1 timing (~4.2s) + climax -> letter_1 auto advance
+    await page.evaluate(() => window.__STORY_APP__.goToScreen(9)); // climax_100
     await page.waitForFunction(() => window.__STORY_APP__.getState().story.screenId === "letter_1", null, {
       timeout: 9000,
     });
 
-    // Measure letter_1 hold phase (completes ~1.6s, auto advances ~4.8s, never 12s!)
+    // Measure letter_1 hold phase (completes ~1.4s, auto advances ~4.2s, synchronized with downbeat)
     const tL1Start = performance.now();
     await page.waitForFunction(() => window.__STORY_APP__.getState().story.screenId === "letter_2", null, {
-      timeout: 7000,
+      timeout: 6500,
     });
     const letter1TotalMs = Math.round(performance.now() - tL1Start);
-    console.log(`Letter 1 calibrated single-read duration: ${letter1TotalMs}ms (expected ~4800ms)`);
-    assert.ok(letter1TotalMs >= 4200 && letter1TotalMs <= 5600, `Letter 1 should run ~4.8s, took ${letter1TotalMs}ms`);
+    console.log(`Letter 1 calibrated single-read duration: ${letter1TotalMs}ms (expected ~4192ms)`);
+    assert.ok(letter1TotalMs >= 3700 && letter1TotalMs <= 5000, `Letter 1 should run ~4.2s, took ${letter1TotalMs}ms`);
 
-    await page.evaluate(() => window.__STORY_APP__.goToScreen(15)); // letter_7
+    await page.evaluate(() => window.__STORY_APP__.goToScreen(16)); // letter_7
     await page.waitForFunction(() => document.querySelector(".scr-letter-kinetic")?.dataset.letterPhase === "holding", null, {
       timeout: 4500,
     });
     const sigDraw = await page.locator("#sig-stroke-text").count();
     assert.equal(sigDraw, 1, "Letter 7 must render authentic SVG stroke signature 光達");
 
-    await page.evaluate(() => window.__STORY_APP__.goToScreen(17)); // finale_save
+    await page.evaluate(() => window.__STORY_APP__.goToScreen(18)); // finale_save
     await wait(600);
     const s7SigCount = await page.evaluate(() => document.querySelectorAll(".finale-actions-dock button").length);
     assert.ok(s7SigCount >= 4, "Finale must keep Save Poster, Replay, and 2 optional sheet buttons");
@@ -262,9 +271,9 @@ async function main() {
       mp4Path,
     ]);
 
-    // Build 3-frames/screen inspection sheets (7 rows + 6 rows x 3 cols!)
+    // Build 3-frames/screen inspection sheets (7 rows + 7 rows x 3 cols!)
     await build3ColSheet(allTriples.slice(0, 7), path.join(OUTPUT_DIR, "qa_cinema_3frames_1.jpg"));
-    await build3ColSheet(allTriples.slice(7, 13), path.join(OUTPUT_DIR, "qa_cinema_3frames_2.jpg"));
+    await build3ColSheet(allTriples.slice(7, 14), path.join(OUTPUT_DIR, "qa_cinema_3frames_2.jpg"));
 
     // ===== 2. TEST 375x667 ?lite=1 =====
     console.log("2. Testing ?lite=1 and 375x667...");
@@ -275,7 +284,7 @@ async function main() {
     await wait(250);
     for (const ch of "0909") await p375.click(`.pin-key[data-digit="${ch}"]`);
     await wait(900);
-    for (const idx of [0, 3, 7, 8, 15, 17]) {
+    for (const idx of [0, 5, 7, 8, 9, 16, 18]) {
       await p375.evaluate((k) => window.__STORY_APP__.goToScreen(k), idx);
       await wait(450);
       const ov = await p375.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);

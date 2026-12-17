@@ -257,6 +257,9 @@ function bootstrap() {
 
     const ctrl = await ensureStoryController();
     await audio.ensureBeatsLoaded?.();
+    if (startScreenIdx === 0 && audio.isPlaying()) {
+      await audio.restartFromBeginning();
+    }
     if (storyRoot) storyRoot.hidden = false;
     ctrl.start(startScreenIdx);
   }
