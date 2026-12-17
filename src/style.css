@@ -420,15 +420,10 @@ body {
   font-weight: 600;
 }
 
-.btn-skip-passcode {
-  border: none;
-  background: transparent;
-  padding: 4px 10px;
-  font-family: var(--font-vi);
-  font-size: 0.72rem;
-  color: rgba(83, 30, 40, 0.62);
-  text-decoration: underline;
-  cursor: pointer;
+.passcode-panel.is-cooldown .passcode-keypad {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
 }
 
 @keyframes pinShake {

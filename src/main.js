@@ -53,7 +53,6 @@ function bootstrap() {
   const passcodeInput = document.getElementById("passcode-input");
   const passcodeKeypad = document.getElementById("passcode-keypad");
   const passcodeHint = document.getElementById("passcode-hint");
-  const btnSkipPasscode = document.getElementById("btn-skip-passcode");
 
   const storyRoot = document.getElementById("story-root");
   const cinemaUiLayer = document.getElementById("cinema-ui-layer");
@@ -76,6 +75,7 @@ function bootstrap() {
   let storyController = null;
   let storyInitPromise = null;
   let activeStageView = "envelope";
+  let isUnlocked = false;
   const liteMode = isLiteQueryEnabled();
 
   if (webglCanvas && liteMode) {
@@ -174,6 +174,7 @@ function bootstrap() {
   }
 
   async function enterFrameStage() {
+    if (!isUnlocked) return;
     activeStageView = "frame";
     refreshLiveDayBadges();
     storyController?.stop();
@@ -245,6 +246,7 @@ function bootstrap() {
   }
 
   async function startStoryFlow(startScreenIdx = 0) {
+    if (!isUnlocked) return;
     ensureFullCjkFont();
     activeStageView = "story";
     engine?.stop();
@@ -296,9 +298,26 @@ function bootstrap() {
     } catch {}
   }
 
-  /* ===== 3. PASSCODE UNLOCK FLOW ("0909") ===== */
+  /* ===== 3. STRICT PASSCODE LOCK GATE ===== */
+  const PASSCODE_DIGEST = "18ee630d";
+  function hashPasscode(pin) {
+    const s = `memory100::${pin}::meilan`;
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h.toString(16);
+  }
+  function isPasscodeValid(pin) {
+    return /^\d{4}$/.test(pin) && hashPasscode(pin) === PASSCODE_DIGEST;
+  }
+
   let unlocking = false;
+  let shakingLock = false;
   let wrongPinCount = 0;
+  let lockedUntil = 0;
+  let cooldownTimer = 0;
 
   function renderPinBoxes(val) {
     pinBoxes.forEach((box, i) => {
@@ -308,9 +327,13 @@ function bootstrap() {
     });
   }
 
-  function unlockAndStartGift() {
-    if (unlocking) return;
+  function unlockAndStartGift(verifiedPin) {
+    if (!isPasscodeValid(verifiedPin) || unlocking) return;
     unlocking = true;
+    isUnlocked = true;
+    clearTimeout(cooldownTimer);
+    lockedUntil = 0;
+    passcodePanel?.classList.remove("is-cooldown");
 
     // Synchronous user gesture calls required by iOS Safari audio & motion policies
     audio.play().catch(() => {});
@@ -332,28 +355,58 @@ function bootstrap() {
   }
 
   function handlePinChange(rawVal) {
+    if (unlocking || shakingLock) return;
+    if (Date.now() < lockedUntil) {
+      if (passcodeInput) passcodeInput.value = "";
+      renderPinBoxes("");
+      return;
+    }
+
     const clean = String(rawVal || "").replace(/\D/g, "").slice(0, 4);
     if (passcodeInput && passcodeInput.value !== clean) passcodeInput.value = clean;
     renderPinBoxes(clean);
 
     if (clean.length < 4) return;
 
-    if (clean === "0909") {
-      unlockAndStartGift();
+    if (isPasscodeValid(clean)) {
+      unlockAndStartGift(clean);
       return;
     }
 
     wrongPinCount++;
+    shakingLock = true;
     passcodeBoxesWrap?.classList.remove("is-shaking");
     void passcodeBoxesWrap?.offsetWidth;
     passcodeBoxesWrap?.classList.add("is-shaking");
 
-    if (wrongPinCount >= 3 && passcodeHint) {
-      passcodeHint.textContent = "Gợi ý · 提示：09/09";
+    if (wrongPinCount >= 5) {
+      lockedUntil = Date.now() + 5000;
+      passcodePanel?.classList.add("is-cooldown");
+      if (passcodeInput) passcodeInput.disabled = true;
+      if (passcodeHint) {
+        passcodeHint.textContent = "錯誤次數過多，請 5 秒後再試 · Nhập sai nhiều lần, thử lại sau 5s";
+        passcodeHint.classList.add("is-strong");
+      }
+      clearTimeout(cooldownTimer);
+      cooldownTimer = window.setTimeout(() => {
+        lockedUntil = 0;
+        passcodePanel?.classList.remove("is-cooldown");
+        if (passcodeInput) {
+          passcodeInput.disabled = false;
+          passcodeInput.focus();
+        }
+        if (passcodeHint) {
+          passcodeHint.textContent = "密碼不正確，無法進入 · Mật mã không đúng";
+          passcodeHint.classList.add("is-strong");
+        }
+      }, 5000);
+    } else if (passcodeHint) {
+      passcodeHint.textContent = "密碼不正確，無法進入 · Mật mã không đúng";
       passcodeHint.classList.add("is-strong");
     }
 
     window.setTimeout(() => {
+      shakingLock = false;
       if (passcodeInput) passcodeInput.value = "";
       renderPinBoxes("");
     }, 360);
@@ -361,7 +414,6 @@ function bootstrap() {
 
   btnOpenEnvelope?.addEventListener("click", () => {
     ensureFullCjkFont();
-    ensureStoryController();
     btnOpenEnvelope.hidden = true;
     if (passcodePanel) {
       passcodePanel.hidden = false;
@@ -374,7 +426,7 @@ function bootstrap() {
   passcodeInput?.addEventListener("input", (e) => handlePinChange(e.target.value));
   passcodeKeypad?.addEventListener("click", (e) => {
     const btn = e.target.closest("button");
-    if (!btn || unlocking) return;
+    if (!btn || unlocking || shakingLock || Date.now() < lockedUntil) return;
     const digit = btn.dataset.digit;
     const fn = btn.dataset.fn;
     const cur = passcodeInput?.value || "";
@@ -385,10 +437,6 @@ function bootstrap() {
     } else if (fn === "back") {
       handlePinChange(cur.slice(0, -1));
     }
-  });
-
-  btnSkipPasscode?.addEventListener("click", () => {
-    unlockAndStartGift();
   });
 
   /* ===== FRAME MODE CONTROLS & LIFECYCLE ===== */
@@ -417,7 +465,7 @@ function bootstrap() {
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && screenEnvelope.hidden) {
+    if (document.visibilityState === "visible" && isUnlocked && screenEnvelope.hidden) {
       requestWakeLock();
       audio.ensureResume();
     }
@@ -430,21 +478,24 @@ function bootstrap() {
 
   const api = {
     getState: () => ({
+      unlocked: isUnlocked,
       activeStageView,
       liteMode,
-      story: storyController?.getState() || null,
-      engine: engine?.getState() || null,
+      story: isUnlocked ? storyController?.getState() || null : null,
+      engine: isUnlocked ? engine?.getState() || null : null,
       audioPlaying: audio.isPlaying(),
       audioMuted: audio.isMuted(),
       audioTime: audio.getCurrentTime(),
       audioTargetGain: audio.getTargetGain?.(),
     }),
     startStory: async (idx = 0) => {
+      if (!isUnlocked) return api.getState();
       screenEnvelope.hidden = true;
       await startStoryFlow(idx);
       return api.getState();
     },
     goToScreen: async (idx) => {
+      if (!isUnlocked) return api.getState();
       screenEnvelope.hidden = true;
       if (activeStageView !== "story" || !storyController) {
         await startStoryFlow(idx);
@@ -453,10 +504,11 @@ function bootstrap() {
       }
       return api.getState();
     },
-    nextScreen: () => storyController?.nextScreen(),
-    prevScreen: () => storyController?.prevScreen(),
-    getPoster: () => storyController?.getPoster(),
+    nextScreen: () => (isUnlocked ? storyController?.nextScreen() : null),
+    prevScreen: () => (isUnlocked ? storyController?.prevScreen() : null),
+    getPoster: () => (isUnlocked ? storyController?.getPoster() : null),
     jumpToFrameMode: async (opts) => {
+      if (!isUnlocked) return api.getState();
       screenEnvelope.hidden = true;
       await enterFrameStage();
       if (!liteMode && opts) await engine?.startFrameMode(opts);
