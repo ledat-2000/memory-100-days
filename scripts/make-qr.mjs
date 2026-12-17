@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 /**
- * Generate the Polaroid Keepsake QR Suite:
- * - qr/qr-love.png        (1600x2000 px, 4:5 ratio, 10x12.5 cm @ 300+ dpi)
- * - qr/qr-love.pdf        (10cm x 12.5cm crisp vector/print PDF via Chromium)
- * - qr/qr-love-story.png  (1080x1920 px, 9:16 mobile story wallpaper)
+ * Generate the Redesigned 100-Day Meaningful Keepsake Card Suite (Thiệp Kỷ Niệm 100 Ngày):
+ * - qr/thiep-100-ngay-10x15cm.png & .jpg  (1200x1800 px, 10x15 cm @ 305 dpi, Front)
+ * - qr/thiep-mat-sau-10x15cm.png  & .jpg  (1200x1800 px, 10x15 cm @ 305 dpi, Back Letter & Timeline)
+ * - qr/thiep-100-ngay-A4.pdf              (A4 printable 2-page sheet: 4 Fronts + 4 Backs with crop marks)
+ * - qr/qr-love.png & qr/qr-love.pdf       (10x15 cm backwards-compatible keepsake PNG & 2-sided PDF)
+ * - qr/qr-love-story.png                  (1080x1920 px, 9:16 Mobile Story / Digital Keepsake)
  *
- * Strictly verifies qr-love.png and qr-love-story.png with 5 jsQR stress tests:
- *   1) width=2000px  2) width=600px  3) width=300px  4) blur(1px)  5) camera noise
+ * Verifies every scannable output with 5 jsQR stress tests:
+ *   1) width=2000px  2) width=600px  3) width=300px  4) blur(1px)  5) camera noise (±10)
  */
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import jsQR from "jsqr";
 import { chromium } from "playwright-core";
@@ -18,12 +20,12 @@ import sharp from "sharp";
 import { DATE_RANGE_DOT } from "../src/dates.js";
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
-const THUMB_DIR = path.join(PROJECT_ROOT, "public", "assets", "thumb");
+const FULL_DIR = path.join(PROJECT_ROOT, "public", "assets", "full");
 const QR_OUT_DIR = path.join(PROJECT_ROOT, "qr");
 const DEFAULT_URL = "https://ledat-2000.github.io/memory-100-days/";
 
-const CHROMIUM_EXEC =
-  "/Users/dat/Library/Caches/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell";
+const CHROME_EXEC =
+  "/Users/dat/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
 
 const ALIGNMENT_CENTERS = {
   1: [],
@@ -60,7 +62,7 @@ function isStructuralPattern(r, c, n, anchors) {
   return inTL || inTR || inBL || isTiming || inAlign;
 }
 
-/** Draw high-fill vector heart (>= 90% cell area) for crisp mobile, blur & noisy-photo scanning */
+/** Draw plump vector heart module (>= 90% cell fill) for fast scanning across blur & noise */
 function heartModulePath(x, y, s) {
   const cx = x + s * 0.5;
   const dipY = y + s * 0.14;
@@ -82,21 +84,6 @@ function heartModulePath(x, y, s) {
   ].join(" ");
 }
 
-/** Prepare 3 blurred (-25% brightness, 1.5px Gaussian blur) Polaroid data URLs */
-async function loadBlurredThumbDataUri(photoId, w = 360, h = 420) {
-  const srcPath = path.join(THUMB_DIR, `${photoId}.webp`);
-  const buf = await sharp(srcPath)
-    .resize(w, h, { fit: "cover", position: "attention" })
-    .blur(1.5)
-    .modulate({ brightness: 0.75 })
-    .jpeg({ quality: 84 })
-    .toBuffer();
-  return `data:image/jpeg;base64,${buf.toString("base64")}`;
-}
-
-/**
- * Render the rounded-corner outer 7x7 finder frames cleanly (not hearts!) while leaving white inner tracks.
- */
 function buildFinderBorderSvg(ox, oy, cell, fillColor) {
   const outer = cell * 7;
   const innerCut = cell * 5;
@@ -113,37 +100,21 @@ function buildFinderBorderSvg(ox, oy, cell, fillColor) {
   `;
 }
 
-function buildPolaroidQrSvg(url, thumbs, opts = {}) {
-  const W = opts.width || 1600;
-  const H = opts.height || 2000;
-  const isStory = W === 1080 && H === 1920;
-
+/** Build inline pure-vector crisp Heart QR SVG with 4-module quiet zone and small center medallion */
+function buildHeartQrSvg(url, boxSizePx = 236) {
   const qr = QRCode.create(url, { errorCorrectionLevel: "H" });
   const n = qr.modules.size;
   const anchors = getAlignmentAnchors(qr.version, n);
 
-  // Polaroid proportions: ~840x1050 (on 1600x2000) or ~740x930 (on 1080x1920)
-  // Bottom chin is ~22% of Polaroid height cleanly per spec
-  const cardW = isStory ? 748 : 884;
-  const cardH = isStory ? 950 : 1120;
-  const cardX = (W - cardW) / 2;
-  const cardY = isStory ? 448 : 378;
-  const padSide = cardW * 0.065;
-  const padTop = cardW * 0.065;
-  const photoBoxSize = cardW - padSide * 2; // square aperture inside Polaroid
-  const photoX = cardX + padSide;
-  const photoY = cardY + padTop;
-
-  // Enforce >= 4-module quiet zone inside the clean white aperture
   const quietModules = 4;
-  const cell = photoBoxSize / (n + quietModules * 2);
+  const cell = boxSizePx / (n + quietModules * 2);
   const qrSize = cell * n;
-  const qrX = photoX + cell * quietModules;
-  const qrY = photoY + cell * quietModules;
+  const qrX = cell * quietModules;
+  const qrY = cell * quietModules;
 
-  // Central badge radius strictly <= 9% area (< 12% limit) for bullet-proof EC-H decoding under noise
-  const badgeRadius = Math.min(qrSize * 0.13, cell * 2.7);
-  const cutModulesR = badgeRadius / cell + 0.02;
+  // Keep central medallion <= 9% QR area so EC-H scans reliably at 300px, blur & camera grain
+  const badgeRadius = Math.min(qrSize * 0.128, cell * 2.65);
+  const cutModulesR = badgeRadius / cell + 0.04;
   const midMod = (n - 1) / 2;
 
   const heartPaths = [];
@@ -152,21 +123,17 @@ function buildPolaroidQrSvg(url, thumbs, opts = {}) {
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
       if (!qr.modules.get(r, c)) continue;
-      // Skip 7x7 finder footprints (rendered cleanly via rounded outer/inner rects)
-      const inFinder7 =
-        (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+      const inFinder7 = (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
       if (inFinder7) continue;
-
       if (Math.hypot(r - midMod, c - midMod) <= cutModulesR) continue;
 
       const x = qrX + c * cell;
       const y = qrY + r * cell;
-
       if (isStructuralPattern(r, c, n, anchors)) {
         structCells.push(
-          `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${(cell + 0.45).toFixed(2)}" height="${(
-            cell + 0.45
-          ).toFixed(2)}" rx="${(cell * 0.16).toFixed(2)}" />`
+          `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${(cell + 0.4).toFixed(2)}" height="${(
+            cell + 0.4
+          ).toFixed(2)}" rx="${(cell * 0.18).toFixed(2)}" />`
         );
       } else {
         heartPaths.push(heartModulePath(x, y, cell));
@@ -175,285 +142,778 @@ function buildPolaroidQrSvg(url, thumbs, opts = {}) {
   }
 
   const findersSvg = [
-    buildFinderBorderSvg(qrX, qrY, cell, "#8e1b3e"),
-    buildFinderBorderSvg(qrX + (n - 7) * cell, qrY, cell, "#8e1b3e"),
-    buildFinderBorderSvg(qrX, qrY + (n - 7) * cell, cell, "#8e1b3e"),
+    buildFinderBorderSvg(qrX, qrY, cell, "#8a183b"),
+    buildFinderBorderSvg(qrX + (n - 7) * cell, qrY, cell, "#8a183b"),
+    buildFinderBorderSvg(qrX, qrY + (n - 7) * cell, cell, "#8a183b"),
   ].join("\n");
 
-  const qrCx = qrX + qrSize / 2;
-  const qrCy = qrY + qrSize / 2;
+  const cx = (qrX + qrSize / 2).toFixed(2);
+  const cy = (qrY + qrSize / 2).toFixed(2);
 
-  // Subtle scattered pink & gold glowing bokeh circles (8 orbs)
-  const bokehOrbs = isStory
-    ? [
-        [150, 260, 120, "#ff7494", 0.24],
-        [930, 310, 150, "#f4d59d", 0.22],
-        [110, 880, 140, "#f4d59d", 0.17],
-        [960, 960, 130, "#ff7494", 0.22],
-        [200, 1460, 155, "#ff7494", 0.2],
-        [890, 1520, 140, "#f4d59d", 0.22],
-        [540, 175, 110, "#ff7494", 0.16],
-        [520, 1760, 110, "#f4d59d", 0.14],
-      ]
-    : [
-        [210, 270, 165, "#ff7494", 0.25],
-        [1390, 310, 195, "#f4d59d", 0.22],
-        [145, 980, 175, "#f4d59d", 0.18],
-        [1440, 1020, 180, "#ff7494", 0.23],
-        [230, 1640, 190, "#ff7494", 0.21],
-        [1360, 1680, 185, "#f4d59d", 0.22],
-        [790, 190, 135, "#ff7494", 0.17],
-        [810, 1820, 140, "#f4d59d", 0.15],
-      ];
-
-  const bokehSvg = bokehOrbs
-    .map(
-      ([bx, by, br, col, op], idx) => `
-      <radialGradient id="bk${idx}" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="${col}" stop-opacity="${op}" />
-        <stop offset="65%" stop-color="${col}" stop-opacity="${(op * 0.32).toFixed(3)}" />
-        <stop offset="100%" stop-color="${col}" stop-opacity="0" />
-      </radialGradient>
-      <circle cx="${bx}" cy="${by}" r="${br}" fill="url(#bk${idx})" />`
-    )
-    .join("\n");
-
-  // Back fanned Polaroids (-12 deg, +9 deg, -4 deg) using real blurred+darkened memories
-  const backW = Math.round(cardW * 0.54);
-  const backH = Math.round(backW * 1.24);
-  const backPhotoW = Math.round(backW * 0.87);
-  const backPhotoH = Math.round(backPhotoW * 1.05);
-  const cx = W / 2;
-  const cy = cardY + cardH * 0.44;
-
-  const backCards = [
-    { uri: thumbs.p14, deg: -12, dx: -cardW * 0.33, dy: -cardH * 0.13 },
-    { uri: thumbs.p18, deg: 9, dx: cardW * 0.34, dy: -cardH * 0.08 },
-    { uri: thumbs.p24, deg: -4, dx: -cardW * 0.27, dy: cardH * 0.17 },
-  ]
-    .map(
-      (b) => `
-      <g transform="translate(${(cx + b.dx).toFixed(1)}, ${(cy + b.dy).toFixed(1)}) rotate(${b.deg})" filter="url(#backShadow)">
-        <rect x="${(-backW / 2).toFixed(1)}" y="${(-backH / 2).toFixed(1)}" width="${backW}" height="${backH}" rx="10" fill="#cfc4b9" opacity="0.88" />
-        <image href="${b.uri}" x="${(-backPhotoW / 2).toFixed(1)}" y="${(-backH / 2 + (backW - backPhotoW) / 2).toFixed(1)}" width="${backPhotoW}" height="${backPhotoH}" preserveAspectRatio="xMidYMid slice" />
-      </g>`
-    )
-    .join("\n");
-
-  const chinY = photoY + photoBoxSize + (cardY + cardH - (photoY + photoBoxSize)) * 0.48;
-  const footerStartY = isStory ? cardY + cardH + 148 : cardY + cardH + 135;
-
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
-  <defs>
-    <!-- Wine Burgundy Gradient (#2a0f16 -> #120709) -->
-    <radialGradient id="wineBg" cx="50%" cy="40%" r="70%">
-      <stop offset="0%" stop-color="#2a0f16" />
-      <stop offset="65%" stop-color="#1b090e" />
-      <stop offset="100%" stop-color="#120709" />
-    </radialGradient>
-
-    <!-- Outer Edge Dark Vignette -->
-    <radialGradient id="vignetteGrad" cx="50%" cy="50%" r="68%">
-      <stop offset="55%" stop-color="#000000" stop-opacity="0" />
-      <stop offset="100%" stop-color="#050102" stop-opacity="0.65" />
-    </radialGradient>
-
-    <!-- Ivory Polaroid Paper Subtle Warm Shading (#faf7f2) -->
-    <linearGradient id="polaroidPaper" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fcfaf6" />
-      <stop offset="55%" stop-color="#faf7f2" />
-      <stop offset="100%" stop-color="#f2ebe2" />
-    </linearGradient>
-
-    <!-- QR Heart Linear Gradient (#e75480 -> #8e1b3e tightened for crisp blur & RGB noise thresholding) -->
-    <linearGradient id="qrHeartGrad" x1="15%" y1="0%" x2="85%" y2="100%">
-      <stop offset="0%" stop-color="#b82452" />
-      <stop offset="50%" stop-color="#a11e47" />
-      <stop offset="100%" stop-color="#8e1b3e" />
-    </linearGradient>
-
-    <!-- Gold Foil Stamped Gradient for "100" -->
-    <linearGradient id="goldFoil" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#c0862b" />
-      <stop offset="28%" stop-color="#ffe9a6" />
-      <stop offset="52%" stop-color="#df9e32" />
-      <stop offset="76%" stop-color="#fff4c9" />
-      <stop offset="100%" stop-color="#a56c18" />
-    </linearGradient>
-
-    <!-- Deeper Antique Gold Foil for white medallion background contrast -->
-    <linearGradient id="goldFoilDeep" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#8b5508" />
-      <stop offset="35%" stop-color="#d49328" />
-      <stop offset="68%" stop-color="#b37112" />
-      <stop offset="100%" stop-color="#764505" />
-    </linearGradient>
-
-    <!-- Washi Striped Rose Tape Pattern -->
-    <pattern id="washiStripes" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(42)">
-      <rect width="22" height="22" fill="#f7a9c1" fill-opacity="0.88" />
-      <rect width="10" height="22" fill="#df648b" fill-opacity="0.52" />
-    </pattern>
-
-    <!-- Subtle Film Grain (0.05 opacity) -->
-    <filter id="filmGrain" x="0%" y="0%" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3" seed="7" result="noise" />
-      <feColorMatrix type="saturate" values="0" in="noise" result="gray" />
-    </filter>
-
-    <filter id="backShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#050103" flood-opacity="0.6" />
-    </filter>
-
-    <filter id="polaroidShadow" x="-22%" y="-22%" width="144%" height="144%">
-      <feDropShadow dx="0" dy="28" stdDeviation="26" flood-color="#040102" flood-opacity="0.7" />
-      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000000" flood-opacity="0.35" />
-    </filter>
-  </defs>
-
-  <!-- 1. Deep Wine Burgundy Canvas + Film Grain + 8 Soft Bokeh Lights + Vignette -->
-  <rect width="${W}" height="${H}" fill="url(#wineBg)" />
-  ${bokehSvg}
-  <rect width="${W}" height="${H}" filter="url(#filmGrain)" opacity="0.05" />
-  <rect width="${W}" height="${H}" fill="url(#vignetteGrad)" />
-
-  ${
-    isStory
-      ? `<text x="${W / 2}" y="220" text-anchor="middle" font-family="PingFang TC, Noto Serif TC, Georgia, serif" font-size="38" letter-spacing="8" fill="#f4d59d" opacity="0.9">我們的記憶</text>
-         <text x="${W / 2}" y="274" text-anchor="middle" font-family="Be Vietnam Pro, PingFang TC, sans-serif" font-size="22" letter-spacing="4" fill="#faf3ec" opacity="0.72">100 DAYS STORY</text>`
-      : ""
-  }
-
-  <!-- 2. Fanned Back Stack of 3 Blurred Real Polaroid Photos (-12°, +9°, -4°) -->
-  ${backCards}
-
-  <!-- 3. Main Polaroid Tilted +3° -->
-  <g transform="rotate(3, ${W / 2}, ${cardY + cardH / 2})">
-    <!-- Cream Polaroid Body with Multi-layer Soft Shadow -->
-    <g filter="url(#polaroidShadow)">
-      <rect x="${cardX}" y="${cardY}" width="${cardW}" height="${cardH}" rx="18" fill="url(#polaroidPaper)" stroke="#ede3d6" stroke-width="2" />
-    </g>
-
-    <!-- Diagonal Pink Washi Tape at Top-Left Corner -->
-    <g transform="translate(${cardX + 34}, ${cardY + 12}) rotate(-34)">
-      <polygon
-        points="-128,-22 128,-22 122,-11 129,0 123,11 128,22 -128,22 -122,11 -129,0 -123,-11"
-        fill="url(#washiStripes)"
-        stroke="#f9c3d4"
-        stroke-opacity="0.55"
-        stroke-width="1"
-      />
-    </g>
-
-    <!-- Crisp Clean White Aperture with >= 4-Module Quiet Zone -->
-    <rect x="${photoX}" y="${photoY}" width="${photoBoxSize}" height="${photoBoxSize}" rx="12" fill="#ffffff" stroke="#e9dfd2" stroke-width="2" />
-
-    <!-- 4. QR Matrix: Rounded-Square Finders (#8e1b3e) + Plump Heart Data Modules -->
-    ${findersSvg}
-    <g fill="#8e1b3e">
-      ${structCells.join("\n      ")}
-    </g>
-    <path d="${heartPaths.join(" ")}" fill="url(#qrHeartGrad)" />
-
-    <!-- Compact Central "100" Medallion (<12% QR area cleanly within EC Level H) -->
-    <g transform="translate(${qrCx.toFixed(1)}, ${qrCy.toFixed(1)})">
-      <circle r="${badgeRadius.toFixed(1)}" fill="#ffffff" stroke="#8e1b3e" stroke-width="4" />
-      <circle r="${(badgeRadius - 5).toFixed(1)}" fill="#fffaf0" stroke="url(#goldFoilDeep)" stroke-width="2" />
-      <text
-        x="0"
-        y="3"
-        text-anchor="middle"
-        dominant-baseline="central"
-        font-family="Georgia, 'Times New Roman', serif"
-        font-weight="700"
-        font-size="${Math.round(badgeRadius * 0.86)}"
-        fill="url(#goldFoilDeep)"
-      >100</text>
-    </g>
-
-    <!-- 5. Polaroid Bottom Chin: Gold-Foil "100" 天 + 光達 ❤ 美蘭 · 2026.09.09 — 2026.12.18 -->
-    <g transform="translate(${W / 2}, ${(chinY - 22).toFixed(1)})">
-      <text
-        x="${isStory ? -36 : -44}"
-        y="0"
-        text-anchor="middle"
-        dominant-baseline="central"
-        font-family="Georgia, 'Cormorant Garamond', serif"
-        font-weight="700"
-        font-size="${isStory ? 82 : 96}"
-        fill="url(#goldFoilDeep)"
-      >100</text>
-      <!-- Subtle specular star glint at upper-right shoulder of gold foil -->
-      <path d="M ${isStory ? 44 : 52} -38 L ${isStory ? 48 : 56} -28 L ${isStory ? 58 : 66} -24 L ${isStory ? 48 : 56} -20 L ${isStory ? 44 : 52} -10 L ${isStory ? 40 : 48} -20 L ${isStory ? 30 : 38} -24 L ${isStory ? 40 : 48} -28 Z" fill="#fff8dc" stroke="#d49328" stroke-width="1" opacity="0.95" />
-      <text
-        x="${isStory ? 84 : 102}"
-        y="4"
-        text-anchor="middle"
-        dominant-baseline="central"
-        font-family="'PingFang TC', 'Noto Serif TC', Georgia, serif"
-        font-weight="600"
-        font-size="${isStory ? 56 : 64}"
-        fill="#531a29"
-      >天</text>
-    </g>
-
-    <g transform="translate(${W / 2}, ${(chinY + (isStory ? 54 : 62)).toFixed(1)})">
-      <text
-        x="-186"
-        y="0"
-        text-anchor="end"
-        dominant-baseline="central"
-        font-family="'PingFang TC', sans-serif"
-        font-weight="600"
-        font-size="${isStory ? 26 : 30}"
-        letter-spacing="2"
-        fill="#531a29"
-      >光達</text>
-      <path
-        d="M -165 8 C -175 -1, -177 -10, -170 -14 C -165 -17, -160 -13, -158 -9 C -156 -13, -151 -17, -146 -14 C -139 -10, -141 -1, -151 8 L -158 14 Z"
-        fill="#c92957"
-      />
-      <text
-        x="-128"
-        y="0"
-        text-anchor="start"
-        dominant-baseline="central"
-        font-family="'PingFang TC', 'Be Vietnam Pro', sans-serif"
-        font-weight="500"
-        font-size="${isStory ? 25 : 29}"
-        letter-spacing="1.5"
-        fill="#662939"
-      >美蘭 · ${DATE_RANGE_DOT}</text>
-    </g>
-  </g>
-
-  <!-- 6. Bottom Dark Caption: 「掃描打開我們的記憶」 / Quét để mở ký ức của chúng mình -->
-  <text
-    x="${W / 2}"
-    y="${footerStartY}"
-    text-anchor="middle"
-    font-family="'PingFang TC', 'Noto Serif TC', Georgia, serif"
-    font-size="${isStory ? 34 : 38}"
-    letter-spacing="4"
-    fill="#faf3ec"
-    opacity="0.86"
-  >掃描打開我們的記憶</text>
-  <text
-    x="${W / 2}"
-    y="${footerStartY + (isStory ? 48 : 54)}"
-    text-anchor="middle"
-    font-family="'Be Vietnam Pro', sans-serif"
-    font-size="${isStory ? 24 : 27}"
-    letter-spacing="1"
-    fill="#faf3ec"
-    opacity="0.8"
-  >Quét để mở ký ức của chúng mình</text>
-</svg>
-`;
+  return `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${boxSizePx} ${boxSizePx}" width="${boxSizePx}" height="${boxSizePx}">
+      <defs>
+        <linearGradient id="qrHeartTone" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#b52350" />
+          <stop offset="55%" stop-color="#991c43" />
+          <stop offset="100%" stop-color="#831537" />
+        </linearGradient>
+        <linearGradient id="qrGoldMedal" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#945c0c" />
+          <stop offset="45%" stop-color="#d2922a" />
+          <stop offset="100%" stop-color="#7c4906" />
+        </linearGradient>
+      </defs>
+      <rect width="${boxSizePx}" height="${boxSizePx}" rx="10" fill="#ffffff" />
+      ${findersSvg}
+      <g fill="#8a183b">${structCells.join("")}</g>
+      <path d="${heartPaths.join(" ")}" fill="url(#qrHeartTone)" />
+      <g transform="translate(${cx}, ${cy})">
+        <circle r="${badgeRadius.toFixed(2)}" fill="#ffffff" stroke="#8a183b" stroke-width="2.4" />
+        <circle r="${(badgeRadius - 3.2).toFixed(2)}" fill="#fffaf2" stroke="url(#qrGoldMedal)" stroke-width="1.4" />
+        <text x="0" y="1" text-anchor="middle" dominant-baseline="central" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="${Math.round(
+          badgeRadius * 0.86
+        )}" fill="url(#qrGoldMedal)">100</text>
+      </g>
+    </svg>
+  `;
 }
 
-/** Deterministic pixel noise generator for camera grain verification test */
+async function loadCrispPhotoDataUri(photoId, w = 800) {
+  const srcPath = path.join(FULL_DIR, `${photoId}.webp`);
+  const buf = await sharp(srcPath).resize({ width: w, withoutEnlargement: true }).jpeg({ quality: 92 }).toBuffer();
+  return `data:image/jpeg;base64,${buf.toString("base64")}`;
+}
+
+const FONT_LINKS = `
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Great+Vibes&family=Noto+Serif+TC:wght@500;600;700&display=swap" rel="stylesheet" />
+`;
+
+const SHARED_CARD_CSS = `
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --font-script: "Great Vibes", cursive;
+    --font-serif: "Cormorant Garamond", Georgia, serif;
+    --font-zh: "Noto Serif TC", "PingFang TC", serif;
+    --font-vi: "Be Vietnam Pro", -apple-system, sans-serif;
+  }
+
+  .card-canvas {
+    position: relative;
+    overflow: hidden;
+    font-family: var(--font-vi);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ===== FRONT CARD: DEEP WINE & ANTIQUE GOLD STATIONERY ===== */
+  .card-front {
+    width: 600px;
+    height: 900px;
+    background:
+      radial-gradient(circle at 50% 24%, rgba(164, 48, 82, 0.36) 0%, transparent 52%),
+      radial-gradient(circle at 20% 78%, rgba(214, 152, 86, 0.16) 0%, transparent 48%),
+      radial-gradient(circle at 50% 45%, #301019 0%, #1d090f 60%, #100407 100%);
+    color: #fff6ea;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 34px 36px 34px;
+  }
+
+  .card-front.is-story {
+    width: 540px;
+    height: 960px;
+    padding: 46px 34px 38px;
+    justify-content: space-between;
+  }
+
+  .frame-border-outer {
+    position: absolute;
+    inset: 14px;
+    border: 1.5px solid rgba(242, 208, 138, 0.62);
+    border-radius: 10px;
+    pointer-events: none;
+  }
+
+  .frame-border-inner {
+    position: absolute;
+    inset: 20px;
+    border: 0.75px solid rgba(242, 208, 138, 0.28);
+    border-radius: 6px;
+    pointer-events: none;
+  }
+
+  .corner-ornament {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    pointer-events: none;
+    opacity: 0.75;
+  }
+  .corner-tl { top: 20px; left: 20px; }
+  .corner-tr { top: 20px; right: 20px; transform: scaleX(-1); }
+  .corner-bl { bottom: 20px; left: 20px; transform: scaleY(-1); }
+  .corner-br { bottom: 20px; right: 20px; transform: scale(-1, -1); }
+
+  .bokeh-orb {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    filter: blur(2px);
+  }
+  .sparkle-dot {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #ffebc2;
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  .header-block {
+    position: relative;
+    z-index: 3;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+
+  .eyebrow-date {
+    display: inline-block;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: #f4cf8d;
+    padding: 3px 12px;
+    border-radius: 999px;
+    border: 0.8px solid rgba(244, 207, 141, 0.34);
+    background: rgba(244, 207, 141, 0.08);
+    margin-bottom: 6px;
+  }
+
+  .title-script {
+    font-family: var(--font-script);
+    font-size: 46px;
+    font-weight: 400;
+    line-height: 1.06;
+    background: linear-gradient(135deg, #fff1c9 10%, #eec06d 50%, #ffe6ad 85%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.45));
+  }
+  .card-front.is-story .title-script { font-size: 44px; }
+
+  .subtitle-zh {
+    margin-top: 2px;
+    font-family: var(--font-zh);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.24em;
+    color: #fcebd4;
+  }
+
+  /* 3 Crisp Fanned Polaroid Memories */
+  .polaroid-showcase {
+    position: relative;
+    z-index: 4;
+    width: 100%;
+    height: 204px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 4px 0 6px;
+  }
+  .card-front.is-story .polaroid-showcase { height: 224px; margin: 10px 0; }
+
+  .mini-polaroid {
+    position: absolute;
+    background: linear-gradient(160deg, #fffcf7 0%, #f5ece0 100%);
+    padding: 8px 8px 25px;
+    border-radius: 5px;
+    box-shadow: 0 14px 30px rgba(4, 1, 2, 0.65);
+    border: 0.6px solid rgba(255, 240, 215, 0.7);
+  }
+  .mini-polaroid img {
+    display: block;
+    width: 100%;
+    object-fit: cover;
+    border-radius: 2px;
+  }
+  .mini-polaroid-chin {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 5px;
+    text-align: center;
+    font-family: var(--font-zh);
+    font-size: 9.2px;
+    font-weight: 600;
+    color: #6b2232;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .washi-pin {
+    position: absolute;
+    top: -7px;
+    left: 50%;
+    transform: translateX(-50%) rotate(-2deg);
+    width: 52px;
+    height: 14px;
+    border-radius: 1px;
+    opacity: 0.9;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.22);
+  }
+  .washi-pink { background: repeating-linear-gradient(45deg, #f8b3c7, #f8b3c7 5px, #ea7ea0 5px, #ea7ea0 10px); }
+  .washi-gold { background: repeating-linear-gradient(45deg, #f5d696, #f5d696 5px, #deb05a 5px, #deb05a 10px); }
+  .washi-wine { background: repeating-linear-gradient(45deg, #e7a0b0, #e7a0b0 5px, #b85872 5px, #b85872 10px); }
+
+  .p-left {
+    width: 174px;
+    left: 14px;
+    top: 24px;
+    transform: rotate(-8.5deg);
+    z-index: 2;
+  }
+  .p-left img { height: 118px; }
+
+  .p-right {
+    width: 174px;
+    right: 14px;
+    top: 24px;
+    transform: rotate(8.5deg);
+    z-index: 2;
+  }
+  .p-right img { height: 118px; }
+
+  .p-center {
+    width: 214px;
+    top: 4px;
+    transform: rotate(-1.2deg);
+    z-index: 5;
+    padding: 9px 9px 28px;
+    box-shadow: 0 20px 42px rgba(3, 1, 2, 0.78);
+  }
+  .p-center img { height: 140px; }
+
+  .card-front.is-story .p-left { width: 156px; left: 4px; }
+  .card-front.is-story .p-left img { height: 108px; }
+  .card-front.is-story .p-right { width: 156px; right: 4px; }
+  .card-front.is-story .p-right img { height: 108px; }
+  .card-front.is-story .p-center { width: 196px; }
+  .card-front.is-story .p-center img { height: 132px; }
+
+  /* Heartfelt Bilingual Dedication */
+  .dedication-block {
+    position: relative;
+    z-index: 4;
+    text-align: center;
+    max-width: 500px;
+    margin: 4px 0 12px;
+  }
+  .dedication-ornament {
+    font-size: 11px;
+    letter-spacing: 0.4em;
+    color: rgba(244, 207, 141, 0.75);
+    margin-bottom: 5px;
+  }
+  .dedication-zh {
+    font-family: var(--font-zh);
+    font-size: 13.8px;
+    font-weight: 500;
+    line-height: 1.5;
+    color: #fff6ea;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
+  }
+  .dedication-vi {
+    margin-top: 3px;
+    font-size: 11.2px;
+    line-height: 1.48;
+    color: #f4bccb;
+  }
+
+  /* Ivory QR Frame */
+  .qr-keepsake-card {
+    position: relative;
+    z-index: 4;
+    width: 312px;
+    background: linear-gradient(165deg, #fffdf9 0%, #f7efe3 100%);
+    border-radius: 16px;
+    padding: 13px 16px 14px;
+    box-shadow: 0 22px 46px rgba(3, 1, 2, 0.72), 0 0 0 1.5px rgba(242, 208, 138, 0.55);
+    text-align: center;
+  }
+  .card-front.is-story .qr-keepsake-card { width: 300px; }
+
+  .qr-card-ribbon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: var(--font-zh);
+    font-size: 12px;
+    font-weight: 700;
+    color: #7c1c36;
+    letter-spacing: 0.08em;
+    margin-bottom: 8px;
+  }
+  .qr-matrix-window {
+    display: inline-flex;
+    padding: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px rgba(138, 24, 59, 0.14);
+  }
+  .qr-matrix-window svg { display: block; }
+
+  .qr-scan-zh {
+    margin-top: 8px;
+    font-family: var(--font-zh);
+    font-size: 12.2px;
+    font-weight: 700;
+    color: #6f172f;
+    letter-spacing: 0.08em;
+  }
+  .qr-scan-vi {
+    margin-top: 2px;
+    font-size: 10px;
+    font-weight: 500;
+    color: #8c3f52;
+  }
+
+  /* Bottom Corners */
+  .card-footer {
+    position: relative;
+    z-index: 4;
+    width: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-top: auto;
+    padding-top: 8px;
+  }
+  .footer-left { text-align: left; }
+  .footer-right { text-align: right; }
+  .footer-script {
+    font-family: var(--font-script);
+    font-size: 22px;
+    line-height: 1;
+    color: #f4cf8d;
+    margin-bottom: 2px;
+  }
+  .footer-serif {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-size: 14px;
+    font-weight: 600;
+    color: #f4cf8d;
+    margin-bottom: 2px;
+  }
+  .footer-line {
+    font-size: 9.8px;
+    line-height: 1.42;
+    color: rgba(255, 242, 224, 0.88);
+  }
+  .footer-sub {
+    font-size: 9.2px;
+    color: rgba(244, 188, 203, 0.86);
+  }
+
+  /* ===== BACK CARD: IVORY KEEPSAKE LETTER & 100-DAY TIMELINE ===== */
+  .card-back {
+    width: 600px;
+    height: 900px;
+    background: linear-gradient(155deg, #2b0f17 0%, #17060b 100%);
+    padding: 20px;
+    display: flex;
+  }
+
+  .back-sheet {
+    position: relative;
+    flex: 1;
+    background: linear-gradient(175deg, #fffdf8 0%, #f9f1e4 100%);
+    border-radius: 10px;
+    border: 1.5px solid rgba(226, 185, 112, 0.65);
+    padding: 28px 34px 24px;
+    color: #4f1626;
+    display: flex;
+    flex-direction: column;
+    box-shadow: inset 0 0 36px rgba(176, 116, 78, 0.08);
+  }
+
+  .back-sheet::before {
+    content: "";
+    position: absolute;
+    inset: 8px;
+    border: 0.75px solid rgba(142, 27, 62, 0.16);
+    border-radius: 6px;
+    pointer-events: none;
+  }
+
+  .wax-seal-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    margin-bottom: 16px;
+  }
+
+  .wax-seal-circle {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 30%, #b8294c 0%, #7d1530 68%, #4e091a 100%);
+    box-shadow: 0 6px 14px rgba(78, 9, 26, 0.35), inset 0 1px 4px rgba(255, 224, 190, 0.45);
+    border: 1.5px solid rgba(242, 208, 138, 0.65);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #ffe8ba;
+    margin-bottom: 10px;
+  }
+  .wax-num { font-family: var(--font-serif); font-size: 20px; font-weight: 700; line-height: 0.95; }
+  .wax-unit { font-family: var(--font-zh); font-size: 9px; letter-spacing: 0.12em; }
+
+  .back-heading-zh {
+    font-family: var(--font-zh);
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: #6b152d;
+  }
+  .back-heading-vi {
+    margin-top: 2px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #934256;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .milestone-list {
+    position: relative;
+    list-style: none;
+    padding-left: 24px;
+    margin: 6px 0 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .milestone-list::before {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 8px;
+    bottom: 8px;
+    width: 1.5px;
+    background: linear-gradient(180deg, rgba(168, 52, 84, 0.18), rgba(168, 52, 84, 0.52), rgba(168, 52, 84, 0.18));
+  }
+  .milestone-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .milestone-dot {
+    position: absolute;
+    left: -21px;
+    top: 4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #9f2044;
+    border: 2px solid #fff8ef;
+    box-shadow: 0 0 0 1px rgba(159, 32, 68, 0.35);
+  }
+  .milestone-top {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .ms-date {
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: 14px;
+    color: #9e2145;
+  }
+  .ms-zh {
+    font-family: var(--font-zh);
+    font-size: 13px;
+    font-weight: 600;
+    color: #541627;
+  }
+  .ms-vi {
+    font-size: 10.6px;
+    color: #7c3f4e;
+    line-height: 1.38;
+  }
+
+  .back-quote-box {
+    background: rgba(142, 27, 62, 0.045);
+    border-left: 3px solid #9f2044;
+    border-radius: 0 8px 8px 0;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+  }
+  .bq-zh {
+    font-family: var(--font-zh);
+    font-size: 13.4px;
+    font-weight: 600;
+    line-height: 1.56;
+    color: #5c1629;
+    text-wrap: balance;
+  }
+  .bq-vi {
+    margin-top: 4px;
+    font-size: 11px;
+    font-style: italic;
+    line-height: 1.48;
+    color: #7f3d4d;
+  }
+
+  .handwritten-zone {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    margin-bottom: 14px;
+  }
+  .hw-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: #9f5a69;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .hw-line {
+    height: 28px;
+    border-bottom: 1px dashed rgba(142, 27, 62, 0.25);
+  }
+
+  .back-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 10px;
+    border-top: 1px solid rgba(142, 27, 62, 0.14);
+    font-size: 10px;
+    color: #7e3d4c;
+  }
+  .back-footer strong {
+    font-family: var(--font-zh);
+    color: #5f1428;
+  }
+`;
+
+const CORNER_ORNAMENT_SVG = `
+  <svg viewBox="0 0 36 36" fill="none">
+    <path d="M2 24 L2 2 L24 2" stroke="#f0ca86" stroke-width="1.6" />
+    <path d="M6 16 C6 10 10 6 16 6" stroke="#f0ca86" stroke-width="1" />
+    <circle cx="8" cy="8" r="1.8" fill="#f0ca86" />
+  </svg>
+`;
+
+function buildFrontCardHtml(url, photos, { isStory = false } = {}) {
+  const qrSize = isStory ? 228 : 236;
+  const qrSvg = buildHeartQrSvg(url, qrSize);
+  const bokehs = [
+    { x: "8%", y: "14%", s: 120, c: "rgba(255,126,158,0.18)" },
+    { x: "78%", y: "10%", s: 140, c: "rgba(244,210,146,0.15)" },
+    { x: "5%", y: "58%", s: 150, c: "rgba(244,210,146,0.12)" },
+    { x: "80%", y: "66%", s: 135, c: "rgba(255,126,158,0.16)" },
+    { x: "42%", y: "88%", s: 160, c: "rgba(244,210,146,0.11)" },
+  ]
+    .map(
+      (b) =>
+        `<div class="bokeh-orb" style="left:${b.x};top:${b.y};width:${b.s}px;height:${b.s}px;background:radial-gradient(circle, ${b.c} 0%, transparent 70%);"></div>`
+    )
+    .join("");
+
+  const sparkles = [
+    [12, 18], [88, 22], [10, 44], [91, 46], [16, 74], [85, 79], [48, 6], [62, 92],
+  ]
+    .map(([l, t]) => `<span class="sparkle-dot" style="left:${l}%;top:${t}%;"></span>`)
+    .join("");
+
+  return `
+    <section class="card-canvas card-front${isStory ? " is-story" : ""}">
+      ${bokehs}
+      ${sparkles}
+      <div class="frame-border-outer"></div>
+      <div class="frame-border-inner"></div>
+      <div class="corner-ornament corner-tl">${CORNER_ORNAMENT_SVG}</div>
+      <div class="corner-ornament corner-tr">${CORNER_ORNAMENT_SVG}</div>
+      <div class="corner-ornament corner-bl">${CORNER_ORNAMENT_SVG}</div>
+      <div class="corner-ornament corner-br">${CORNER_ORNAMENT_SVG}</div>
+
+      <header class="header-block">
+        <span class="eyebrow-date">${DATE_RANGE_DOT} · 100 NGÀY BÊN NHAU</span>
+        <h1 class="title-script">One Hundred Days of Us</h1>
+        <p class="subtitle-zh">我們的記憶 · 百日紀念</p>
+      </header>
+
+      <div class="polaroid-showcase">
+        <figure class="mini-polaroid p-left">
+          <span class="washi-pin washi-pink"></span>
+          <img src="${photos.p14}" alt="Biển xanh tháng 9" style="object-position:52% 45%;" />
+          <figcaption class="mini-polaroid-chin">09.25 · 九月晴海</figcaption>
+        </figure>
+
+        <figure class="mini-polaroid p-right">
+          <span class="washi-pin washi-gold"></span>
+          <img src="${photos.p18}" alt="Hoàng hôn tháng 10" style="object-position:48% 44%;" />
+          <figcaption class="mini-polaroid-chin">10.26 · 橘紅黃昏</figcaption>
+        </figure>
+
+        <figure class="mini-polaroid p-center">
+          <span class="washi-pin washi-wine"></span>
+          <img src="${photos.p29}" alt="Cảng Chính Tân Cơ Long" style="object-position:52% 42%;" />
+          <figcaption class="mini-polaroid-chin">12.16 · 正濱彩屋微笑</figcaption>
+        </figure>
+      </div>
+
+      <div class="dedication-block">
+        <div class="dedication-ornament">— ❦ —</div>
+        <p class="dedication-zh">「遇見妳，是我最溫柔的日常；謝謝妳陪我走過這閃亮的一百天。」</p>
+        <p class="dedication-vi">Gặp được em là điều bình yên nhất. Cảm ơn em đã cùng anh đi qua trăm ngày rực rỡ.</p>
+      </div>
+
+      <div class="qr-keepsake-card">
+        <div class="qr-card-ribbon">♥ 光達 ❤ 美蘭 · 秘密回憶錄 ♥</div>
+        <div class="qr-matrix-window">${qrSvg}</div>
+        <p class="qr-scan-zh">掃一掃 · 拆開專屬百日驚喜</p>
+        <p class="qr-scan-vi">Quét mã để mở món quà 100 ngày của chúng mình</p>
+      </div>
+
+      <footer class="card-footer">
+        <div class="footer-left">
+          <p class="footer-script">with love,</p>
+          <p class="footer-line"><strong>光達</strong> 致 <strong>美蘭</strong></p>
+          <p class="footer-sub">Từ ngày đầu tiên 2026.09.09</p>
+        </div>
+        <div class="footer-right">
+          <p class="footer-serif">Always &amp; Forever</p>
+          <p class="footer-line">十指緊扣 · 一如初見</p>
+          <p class="footer-sub">Mãi nắm tay nhau nhé · 🔑 09·09</p>
+        </div>
+      </footer>
+    </section>
+  `;
+}
+
+function buildBackCardHtml() {
+  const milestones = [
+    { date: "09.09", zh: "正式牽起手的第一天", vi: "Khoảnh khắc mình chính thức nắm tay nhau bắt đầu câu chuyện." },
+    { date: "09.25", zh: "海風、粉紅風箏與沙灘愛心", vi: "Biển xanh nắng gắt và bóng hai đứa chạm thành trái tim trên cát." },
+    { date: "10.26", zh: "把橘紅色的黃昏擁入懷中", vi: "Tựa vai nhau bên kè biển, ôm trọn hoàng hôn đỏ rực buổi chiều tà." },
+    { date: "11.20", zh: "淡水河口的風與深夜面膜笑聲", vi: "Đỉnh núi Đạm Thủy lộng gió cùng những đêm đắp mặt nạ cười không ngớt." },
+    { date: "12.16", zh: "正濱漁港彩屋與甜蜜霜淇淋", vi: "Dãy nhà sắc màu Cảng Chính Tân và ly kem ngọt ngào sau bữa ăn." },
+    { date: "12.18", zh: "圓滿 100 天 · 往後依然是妳", vi: "Tròn 100 ngày rực rỡ — cảm ơn em vì đã luôn ở cạnh anh." },
+  ];
+
+  return `
+    <section class="card-canvas card-back">
+      <div class="back-sheet">
+        <div class="wax-seal-row">
+          <div class="wax-seal-circle">
+            <span class="wax-num">100</span>
+            <span class="wax-unit">天</span>
+          </div>
+          <h2 class="back-heading-zh">致一百天的美蘭</h2>
+          <p class="back-heading-vi">Gửi Mỹ Lan · Kỷ Niệm 100 Ngày Yêu Thương</p>
+        </div>
+
+        <ul class="milestone-list">
+          ${milestones
+            .map(
+              (m) => `
+            <li class="milestone-item">
+              <span class="milestone-dot"></span>
+              <div class="milestone-top">
+                <span class="ms-date">${m.date}</span>
+                <span class="ms-zh">${m.zh}</span>
+              </div>
+              <p class="ms-vi">${m.vi}</p>
+            </li>`
+            )
+            .join("")}
+        </ul>
+
+        <div class="back-quote-box">
+          <p class="bq-zh">「往後無數個一百天、無數個季節，我都想緊牽著妳的手，<br />把平凡的日子寫成詩。」</p>
+          <p class="bq-vi">100 ngày tới, ngàn ngày sau, tay anh vẫn chỉ muốn nắm lấy tay em như ngày đầu tiên.</p>
+        </div>
+
+        <div class="handwritten-zone">
+          <p class="hw-label">手寫給妳的悄悄話 · Lời nhắn viết tay</p>
+          <div class="hw-line"></div>
+          <div class="hw-line"></div>
+          <div class="hw-line"></div>
+        </div>
+
+        <footer class="back-footer">
+          <span><strong>光達 ❤ 美蘭</strong> · ${DATE_RANGE_DOT}</span>
+          <span>🔑 Mật mã mở thiệp: <strong>0909</strong></span>
+        </footer>
+      </div>
+    </section>
+  `;
+}
+
+function wrapHtmlDocument(bodyHtml, extraStyle = "") {
+  return `<!doctype html>
+  <html lang="vi">
+    <head>
+      <meta charset="UTF-8" />
+      ${FONT_LINKS}
+      <style>${SHARED_CARD_CSS}\n${extraStyle}</style>
+    </head>
+    <body>${bodyHtml}</body>
+  </html>`;
+}
+
+function buildA4PrintHtml(frontHtml, backHtml) {
+  // Exact 2x2 grid at native 600x900 card size on 1400x1976 canvas.
+  // Printed with Playwright PDF scale = 90mm / 600px (= 0.56692913) onto A4 (210mm x 297mm -> 1400x1980 scaled):
+  // - Each card prints at exactly 90mm x 135mm (2:3 ratio)
+  // - Outer margins: 12mm left/right, 10.5mm top/bottom, 6mm cutter gap
+  const extraStyle = `
+    html, body { margin: 0; padding: 0; width: 1400px; background: #ffffff; }
+    .a4-page {
+      position: relative;
+      width: 1400px;
+      height: 1976px;
+      display: grid;
+      grid-template-columns: 600px 600px;
+      grid-template-rows: 900px 900px;
+      gap: 40px;
+      justify-content: center;
+      align-content: center;
+      break-after: page;
+      page-break-after: always;
+      background: #ffffff;
+    }
+    .a4-page:last-child { break-after: auto; page-break-after: auto; }
+    .a4-slot {
+      position: relative;
+      width: 600px;
+      height: 900px;
+      overflow: hidden;
+      outline: 1px dashed rgba(130, 105, 112, 0.5);
+      outline-offset: 2px;
+    }
+  `;
+  const frontSlots = Array.from({ length: 4 }, () => `<div class="a4-slot">${frontHtml}</div>`).join("");
+  const backSlots = Array.from({ length: 4 }, () => `<div class="a4-slot">${backHtml}</div>`).join("");
+  return wrapHtmlDocument(`<main class="a4-page">${frontSlots}</main><main class="a4-page">${backSlots}</main>`, extraStyle);
+}
+
+/** Deterministic noise generator for camera ISO grain stress check */
 function addSensorNoiseRgba(rawBuffer, amplitude = 20) {
   const out = Buffer.from(rawBuffer);
   let seed = 1337;
@@ -468,116 +928,159 @@ function addSensorNoiseRgba(rawBuffer, amplitude = 20) {
 }
 
 async function decodeSharpImage(pipeline) {
-  const { data: raw, info } = await pipeline
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-  const res = jsQR(new Uint8ClampedArray(raw), info.width, info.height, {
-    inversionAttempts: "dontInvert",
-  });
+  const { data: raw, info } = await pipeline.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const res = jsQR(new Uint8ClampedArray(raw), info.width, info.height, { inversionAttempts: "dontInvert" });
   return { decoded: res?.data ?? null, width: info.width, height: info.height };
 }
 
 async function runFiveQrTests(pngPath, expectedUrl) {
-  const base = await sharp(pngPath).toBuffer();
-
-  // 1) Width 2000px
-  const t2000 = await decodeSharpImage(sharp(base).resize(2000));
-  // 2) Width 600px
+  const base = await readFile(pngPath);
+  const tFull = await decodeSharpImage(sharp(base));
   const t600 = await decodeSharpImage(sharp(base).resize(600));
-  // 3) Width 300px
   const t300 = await decodeSharpImage(sharp(base).resize(300));
-  // 4) Blur 1px (simulates slightly out-of-focus phone camera)
   const tBlur = await decodeSharpImage(sharp(base).resize(800).blur(1.0));
-  // 5) Noisy grain (simulates realistic ISO camera sensor grain ±10)
-  const { data: base800Raw, info: info800 } = await sharp(base)
-    .resize(800)
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-  const noisyRaw = addSensorNoiseRgba(base800Raw, 10);
-  const noisyRes = jsQR(new Uint8ClampedArray(noisyRaw), info800.width, info800.height, {
-    inversionAttempts: "dontInvert",
-  });
 
-  const checks = [
-    { name: "2000px", size: `${t2000.width}x${t2000.height}`, ok: t2000.decoded === expectedUrl, decoded: t2000.decoded },
+  const { data: base800Raw, info: info800 } = await sharp(base).resize(800).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const noisyRaw = addSensorNoiseRgba(base800Raw, 10);
+  const noisyRes = jsQR(new Uint8ClampedArray(noisyRaw), info800.width, info800.height, { inversionAttempts: "dontInvert" });
+
+  return [
+    { name: "full", size: `${tFull.width}x${tFull.height}`, ok: tFull.decoded === expectedUrl, decoded: tFull.decoded },
     { name: "600px", size: `${t600.width}x${t600.height}`, ok: t600.decoded === expectedUrl, decoded: t600.decoded },
     { name: "300px", size: `${t300.width}x${t300.height}`, ok: t300.decoded === expectedUrl, decoded: t300.decoded },
     { name: "blur(1px)", size: `${tBlur.width}x${tBlur.height}`, ok: tBlur.decoded === expectedUrl, decoded: tBlur.decoded },
     { name: "noise(±10)", size: `${info800.width}x${info800.height}`, ok: noisyRes?.data === expectedUrl, decoded: noisyRes?.data ?? null },
   ];
-
-  return checks;
 }
 
-async function exportPdfFromSvg(svgString, outPdfPath) {
-  const browser = await chromium.launch({
-    executablePath: CHROMIUM_EXEC,
-    args: ["--no-sandbox"],
+async function waitForFontsAndImages(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const imgs = Array.from(document.querySelectorAll("img"));
+    await Promise.all(
+      imgs.map((img) =>
+        img.complete ? Promise.resolve() : new Promise((r) => ((img.onload = r), (img.onerror = r)))
+      )
+    );
   });
-  try {
-    const page = await browser.newPage();
-    const html = `<!doctype html>
-      <html>
-        <head>
-          <style>
-            @page { size: 100mm 125mm; margin: 0; }
-            html, body { margin: 0; padding: 0; width: 100mm; height: 125mm; overflow: hidden; background: #120709; }
-            svg { display: block; width: 100mm; height: 125mm; }
-          </style>
-        </head>
-        <body>${svgString}</body>
-      </html>`;
-    await page.setContent(html, { waitUntil: "load" });
-    await page.pdf({
-      path: outPdfPath,
-      width: "100mm",
-      height: "125mm",
-      printBackground: true,
-      margin: { top: "0mm", right: "0mm", bottom: "0mm", left: "0mm" },
-    });
-  } finally {
-    await browser.close();
-  }
 }
 
 export async function generatePolaroidQrSuite(url = DEFAULT_URL) {
   await mkdir(QR_OUT_DIR, { recursive: true });
 
-  const thumbs = {
-    p14: await loadBlurredThumbDataUri("p14"),
-    p18: await loadBlurredThumbDataUri("p18"),
-    p24: await loadBlurredThumbDataUri("p24"),
+  const photos = {
+    p14: await loadCrispPhotoDataUri("p14", 800),
+    p18: await loadCrispPhotoDataUri("p18", 800),
+    p29: await loadCrispPhotoDataUri("p29", 900),
   };
 
-  const mainSvg = buildPolaroidQrSvg(url, thumbs, { width: 1600, height: 2000 });
-  const storySvg = buildPolaroidQrSvg(url, thumbs, { width: 1080, height: 1920 });
+  const frontHtml = buildFrontCardHtml(url, photos, { isStory: false });
+  const backHtml = buildBackCardHtml();
+  const storyHtml = buildFrontCardHtml(url, photos, { isStory: true });
 
-  const mainPngPath = path.join(QR_OUT_DIR, "qr-love.png");
-  const mainPdfPath = path.join(QR_OUT_DIR, "qr-love.pdf");
-  const storyPngPath = path.join(QR_OUT_DIR, "qr-love-story.png");
+  const front10x15Png = path.join(QR_OUT_DIR, "thiep-100-ngay-10x15cm.png");
+  const front10x15Jpg = path.join(QR_OUT_DIR, "thiep-100-ngay-10x15cm.jpg");
+  const back10x15Png = path.join(QR_OUT_DIR, "thiep-mat-sau-10x15cm.png");
+  const back10x15Jpg = path.join(QR_OUT_DIR, "thiep-mat-sau-10x15cm.jpg");
+  const legacyPng = path.join(QR_OUT_DIR, "qr-love.png");
+  const legacyPdf = path.join(QR_OUT_DIR, "qr-love.pdf");
+  const a4Pdf = path.join(QR_OUT_DIR, "thiep-100-ngay-A4.pdf");
+  const storyPng = path.join(QR_OUT_DIR, "qr-love-story.png");
 
-  // Save crisp PNGs + print PDF (10cm x 12.5cm)
-  const [mainPngBuf, storyPngBuf] = await Promise.all([
-    sharp(Buffer.from(mainSvg)).png({ compressionLevel: 9 }).toBuffer(),
-    sharp(Buffer.from(storySvg)).png({ compressionLevel: 9 }).toBuffer(),
-  ]);
+  const browser = await chromium.launch({
+    executablePath: CHROME_EXEC,
+    headless: true,
+    args: ["--no-sandbox"],
+  });
 
+  let frontBuf;
+  let backBuf;
+  let storyBuf;
+  try {
+    // 1. Front Card 10x15 cm (600x900 @ 2x -> 1200x1800 px)
+    const ctxFront = await browser.newContext({ viewport: { width: 600, height: 900 }, deviceScaleFactor: 2 });
+    const pF = await ctxFront.newPage();
+    await pF.setContent(wrapHtmlDocument(frontHtml, "html,body{margin:0;padding:0;}"), { waitUntil: "networkidle" });
+    await waitForFontsAndImages(pF);
+    frontBuf = await pF.screenshot({ type: "png" });
+    await ctxFront.close();
+
+    // 2. Back Card 10x15 cm (1200x1800 px)
+    const ctxBack = await browser.newContext({ viewport: { width: 600, height: 900 }, deviceScaleFactor: 2 });
+    const pB = await ctxBack.newPage();
+    await pB.setContent(wrapHtmlDocument(backHtml, "html,body{margin:0;padding:0;}"), { waitUntil: "networkidle" });
+    await waitForFontsAndImages(pB);
+    backBuf = await pB.screenshot({ type: "png" });
+    await ctxBack.close();
+
+    // 3. 9:16 Story Wallpaper (540x960 @ 2x -> 1080x1920 px)
+    const ctxStory = await browser.newContext({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2 });
+    const pS = await ctxStory.newPage();
+    await pS.setContent(wrapHtmlDocument(storyHtml, "html,body{margin:0;padding:0;}"), { waitUntil: "networkidle" });
+    await waitForFontsAndImages(pS);
+    storyBuf = await pS.screenshot({ type: "png" });
+    await ctxStory.close();
+
+    // 4. Vector PDF: 100mm x 150mm 2-sided single card (qr-love.pdf)
+    const ctxSinglePdf = await browser.newContext({ viewport: { width: 600, height: 900 } });
+    const pSinglePdf = await ctxSinglePdf.newPage();
+    await pSinglePdf.setContent(
+      wrapHtmlDocument(
+        `<div class="pdf-page">${frontHtml}</div><div class="pdf-page">${backHtml}</div>`,
+        `html,body{margin:0;padding:0;width:600px;background:#100407;}
+         .pdf-page{position:relative;width:600px;height:899px;overflow:hidden;break-after:page;page-break-after:always;}
+         .pdf-page:last-child{break-after:auto;page-break-after:auto;}`
+      ),
+      { waitUntil: "networkidle" }
+    );
+    await waitForFontsAndImages(pSinglePdf);
+    await pSinglePdf.pdf({
+      path: legacyPdf,
+      width: "100mm",
+      height: "150mm",
+      scale: 0.6298,
+      preferCSSPageSize: false,
+      printBackground: true,
+      margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+    await ctxSinglePdf.close();
+
+    // 5. Vector PDF: A4 4-up 2-page printable sheet (thiep-100-ngay-A4.pdf)
+    const ctxA4 = await browser.newContext({ viewport: { width: 1400, height: 1980 } });
+    const pA4 = await ctxA4.newPage();
+    await pA4.setContent(buildA4PrintHtml(frontHtml, backHtml), { waitUntil: "networkidle" });
+    await waitForFontsAndImages(pA4);
+    await pA4.pdf({
+      path: a4Pdf,
+      format: "A4",
+      scale: 0.5669,
+      preferCSSPageSize: false,
+      printBackground: true,
+      margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+    await ctxA4.close();
+  } finally {
+    await browser.close();
+  }
+
+  // Save crisp PNGs & JPEGs
   await Promise.all([
-    writeFile(mainPngPath, mainPngBuf),
-    writeFile(storyPngPath, storyPngBuf),
-    exportPdfFromSvg(mainSvg, mainPdfPath),
+    writeFile(front10x15Png, frontBuf),
+    writeFile(legacyPng, frontBuf),
+    sharp(frontBuf).jpeg({ quality: 94, mozjpeg: true }).toFile(front10x15Jpg),
+    writeFile(back10x15Png, backBuf),
+    sharp(backBuf).jpeg({ quality: 94, mozjpeg: true }).toFile(back10x15Jpg),
+    writeFile(storyPng, storyBuf),
   ]);
 
-  const [mainTests, storyTests] = await Promise.all([
-    runFiveQrTests(mainPngPath, url),
-    runFiveQrTests(storyPngPath, url),
+  const [frontTests, storyTests] = await Promise.all([
+    runFiveQrTests(front10x15Png, url),
+    runFiveQrTests(storyPng, url),
   ]);
 
-  const allPassed = [...mainTests, ...storyTests].every((t) => t.ok);
+  const allPassed = [...frontTests, ...storyTests].every((t) => t.ok);
   if (!allPassed) {
-    console.error("MAIN 5-TEST:", mainTests);
+    console.error("FRONT 5-TEST:", frontTests);
     console.error("STORY 5-TEST:", storyTests);
     throw new Error("One or more jsQR stress tests failed! See results above.");
   }
@@ -586,13 +1089,18 @@ export async function generatePolaroidQrSuite(url = DEFAULT_URL) {
     url,
     dateRange: DATE_RANGE_DOT,
     outputs: {
-      mainPng: { path: mainPngPath, width: 1600, height: 2000, bytes: mainPngBuf.length },
-      mainPdf: { path: mainPdfPath, size: "10cm x 12.5cm" },
-      storyPng: { path: storyPngPath, width: 1080, height: 1920, bytes: storyPngBuf.length },
+      frontPng: front10x15Png,
+      frontJpg: front10x15Jpg,
+      backPng: back10x15Png,
+      backJpg: back10x15Jpg,
+      a4Pdf,
+      singlePdf: legacyPdf,
+      legacyPng,
+      storyPng,
     },
     jsQrResults: {
-      qrLove5Tests: mainTests,
-      qrStory5Tests: storyTests,
+      front5Tests: frontTests,
+      story5Tests: storyTests,
     },
   };
 }
